@@ -350,7 +350,7 @@ async function fetchRecipe(url) {
   }
   // Last resort: a reader service that returns the page as plain text, parsed by headings.
   try {
-    const r = await timedFetch("https://r.jina.ai/" + url, 20000);
+    const r = await timedFetch("https://r.jina.ai/" + url, 5000);
     if (r.ok) {
       const t = await r.text(),
         rec = parseRecipeText(
