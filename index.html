@@ -96,7 +96,7 @@
             <p class="muted">Use the import box above to fetch a recipe.</p>
           </div>
           <div class="photo-preview" id="photoPreview" hidden>
-            <span id="photoPreviewEmpty">Recipe image will appear here if found</span>
+            <span id="photoPreviewEmpty">Recipe image will appear here</span>
             <img id="photoPreviewImage" alt="Recipe image" hidden />
           </div>
           <div id="photoAction" hidden>
@@ -106,6 +106,9 @@
           </div>
           <div id="manualFields" hidden>
             <div id="status" role="status"></div>
+            <label class="f" id="manualPhotoField" hidden
+              >Photo<input type="file" id="manualPhoto" accept="image/*"
+            /></label>
             <label class="f"
               >Title<input type="text" id="title" placeholder="e.g. Garlic butter pasta" required
             /></label>

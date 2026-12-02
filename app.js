@@ -146,12 +146,15 @@ function shrink(file) {
   });
 }
 let photoFile = null;
-async function pick(f) {
+let manualPhotoPending = 0;
+async function pick(f, recipePhoto = false) {
   if (!f || !f.type.startsWith("image/")) return;
-  if (createMode !== "photo") setCreateMode("photo");
+  if (!recipePhoto && createMode !== "photo") setCreateMode("photo");
   const generation = ++photoGeneration;
+  const pending = recipePhoto ? ++manualPhotoPending : null;
   photoFile = f;
-  $("scanBtn").hidden = false;
+  if (recipePhoto) $("saveBtn").disabled = true;
+  else $("scanBtn").hidden = false;
   let resized;
   try {
     resized = await shrink(f);
@@ -161,6 +164,8 @@ async function pick(f) {
       status("Could not read the image. Please try another photo.");
     }
     return;
+  } finally {
+    if (recipePhoto && pending === manualPhotoPending) $("saveBtn").disabled = false;
   }
   if (generation !== photoGeneration) return;
   photo = resized;
@@ -170,6 +175,7 @@ async function pick(f) {
   updateRecipePreview();
 }
 $("file").onchange = (e) => pick(e.target.files[0]);
+$("manualPhoto").onchange = (e) => pick(e.target.files[0], true);
 const drop = $("drop");
 drop.ondragover = (e) => {
   e.preventDefault();
@@ -904,9 +910,10 @@ function setCreateMode(mode) {
   $("searchAction").hidden = true;
   $("importAction").hidden = true;
   const internetImageMode = mode === "search" || mode === "import";
-  $("photoPreview").hidden = !internetImageMode;
+  $("photoPreview").hidden = !internetImageMode && mode !== "manual" && mode !== "edit";
   $("photoAction").hidden = !mode || internetImageMode;
   $("manualFields").hidden = !mode;
+  $("manualPhotoField").hidden = mode !== "manual" && mode !== "edit";
   $("backCreateOptions").hidden = mode === "edit";
 
   $("createOptions").querySelector(".create-choice--search").hidden =
@@ -963,6 +970,8 @@ $("createOptions").addEventListener("keydown", (e) => {
 $("backCreateOptions").onclick = () => setCreateMode(null);
 function resetForm() {
   photoGeneration++;
+  manualPhotoPending++;
+  $("saveBtn").disabled = false;
   editing = null;
   $("form").reset();
   setCreateMode(null);
@@ -1023,6 +1032,7 @@ $("list").addEventListener("click", (e) => {
     setCreateMode("edit");
     photo = r.photo || null;
     photoFile = null;
+    updateRecipePreview();
     $("scanBtn").hidden = !photo;
     $("title").value = r.title;
     $("ing").value = r.ing.join("\n");
