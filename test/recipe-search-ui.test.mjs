@@ -8,11 +8,12 @@ const start = source.indexOf("async function findRecipeByName(");
 const end = source.indexOf("async function applyCandidate(", start);
 assert.ok(start >= 0 && end > start);
 
-function createSearch(fetch, searchRecipeByName) {
+function createSearch(fetch, searchRecipeByName, findWebRecipeByName = () => assert.fail("Unexpected web search")) {
   const context = vm.createContext({
     CFG: { projectId: "test-project" },
     validateQueryInput: ({ query }) => query.trim(),
     searchRecipeByName,
+    findWebRecipeByName,
     fetch,
     AbortController,
     setTimeout,
@@ -47,12 +48,32 @@ test("uses TheMealDB directly when the API is unreachable or absent", async () =
   }
 });
 
-test("reports a genuine no-match response without falling back", async () => {
+test("searches the web when the API reports no match", async () => {
   const search = createSearch(
     async () => ({ ok: false, status: 404, json: async () => ({
       error: { code: "RECIPE_NOT_FOUND", message: "No recipe found." },
     }) }),
     () => assert.fail("Should not use direct fallback"),
+    async (query) => ({ name: query, source: "example.com" }),
   );
-  await assert.rejects(search("missing"), /No recipe found/);
+  assert.equal((await search("salmon steak")).name, "salmon steak");
+});
+
+test("searches the web when direct TheMealDB search has no match", async () => {
+  const search = createSearch(
+    async () => { throw new TypeError("API unavailable"); },
+    async () => { throw Object.assign(new Error("No recipe found"), { code: "RECIPE_NOT_FOUND" }); },
+    async (query) => ({ name: query, source: "example.com" }),
+  );
+  assert.equal((await search("salmon steak")).name, "salmon steak");
+});
+
+test("preserves other API errors without web search", async () => {
+  const search = createSearch(
+    async () => ({ ok: false, status: 400, json: async () => ({
+      error: { code: "INVALID_QUERY", message: "Invalid query." },
+    }) }),
+    () => assert.fail("Should not use direct fallback"),
+  );
+  await assert.rejects(search("bad"), /Invalid query/);
 });

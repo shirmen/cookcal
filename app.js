@@ -516,6 +516,76 @@ async function setImage(src, base) {
     console.warn("Could not copy the recipe image; keeping its link.", error);
   }
 }
+function recipeNameMatches(title, query) {
+  const words = (value) =>
+    (value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/[a-z0-9]+/g) || [])
+      .filter((word) => !["a", "an", "the", "recipe", "recipes", "with", "and", "of", "for"].includes(word))
+      .map((word) => word.length > 3 && word.endsWith("s") ? word.slice(0, -1) : word);
+  const terms = words(query);
+  const titleWords = new Set(words(title));
+  return terms.length > 0 && terms.every((word) => titleWords.has(word));
+}
+
+async function findWebRecipeByName(query) {
+  const searchUrl = "https://duckduckgo.com/html/?q=" + encodeURIComponent(query + " recipe");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  let html;
+  try {
+    const response = await fetch("https://r.jina.ai/" + searchUrl, {
+      headers: { "X-Return-Format": "html" },
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error(`Web search returned HTTP ${response.status}.`);
+    html = await response.text();
+  } catch (error) {
+    console.warn("Web recipe search failed.", error);
+    throw new Error("No matching recipe in TheMealDB, and web search is unavailable. Try again or paste a recipe link.");
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const urls = [];
+  for (const link of doc.querySelectorAll("a.result__a")) {
+    if (!recipeNameMatches(link.textContent, query)) continue;
+    try {
+      const redirect = new URL(link.getAttribute("href"), "https://duckduckgo.com");
+      const target = new URL(redirect.searchParams.get("uddg") || redirect.href);
+      if ((target.protocol === "https:" || target.protocol === "http:") &&
+          target.hostname !== "duckduckgo.com" && !target.hostname.endsWith(".duckduckgo.com") &&
+          !urls.includes(target.href)) {
+        urls.push(target.href);
+      }
+    } catch (error) {
+      console.warn("Skipping an invalid web search result.", error);
+    }
+    if (urls.length === 3) break;
+  }
+  if (!urls.length) throw new Error(`No recipe found matching “${query}”. Try a different name or paste a link.`);
+
+  try {
+    return await Promise.any(urls.map(async (url) => {
+      const recipe = await fetchRecipeFromReader(url);
+      if (!recipeNameMatches(recipe.title, query) || !recipe.ing.length || !recipe.steps.length) {
+        throw new Error("Search result did not contain a matching complete recipe.");
+      }
+      return {
+        name: recipe.title,
+        image: recipe.image,
+        ingredients: recipe.ing,
+        instructions: recipe.steps,
+        source: new URL(url).hostname,
+        fromReader: true,
+        base: url,
+      };
+    }));
+  } catch (error) {
+    console.warn("Could not read a matching web recipe.", error);
+    throw new Error("Found possible recipes, but could not read them. Try again or paste a recipe link.");
+  }
+}
+
 async function findRecipeByName(rawQuery) {
   const query = validateQueryInput({ query: rawQuery });
   let response;
@@ -549,6 +619,7 @@ async function findRecipeByName(rawQuery) {
   }
   if (response && response.status < 500) {
     const payload = await response.json().catch(() => null);
+    if (payload?.error?.code === "RECIPE_NOT_FOUND") return findWebRecipeByName(query);
     if (payload?.error?.message) throw new Error(payload.error.message);
     if (response.status !== 404) {
       throw new Error(`Recipe search failed (HTTP ${response.status}).`);
@@ -557,7 +628,12 @@ async function findRecipeByName(rawQuery) {
   if (response && response.status >= 500) {
     console.warn(`Recipe search API returned HTTP ${response.status}; searching TheMealDB directly.`);
   }
-  return searchRecipeByName(query);
+  try {
+    return await searchRecipeByName(query);
+  } catch (error) {
+    if (error.code === "RECIPE_NOT_FOUND") return findWebRecipeByName(query);
+    throw error;
+  }
 }
 async function applyCandidate(recipe) {
   if (!photoFile && !editing) {
@@ -567,12 +643,13 @@ async function applyCandidate(recipe) {
     drop.querySelector("span").textContent = "📷 Upload a photo";
   }
   fillForm({ title: recipe.name, ing: recipe.ingredients, steps: recipe.instructions });
-  setRecipePreview(recipe.image, location.href);
+  setRecipePreview(recipe.image, recipe.base || location.href);
   const generation = photoGeneration;
-  await setImage(recipe.image, location.href);
+  await setImage(recipe.image, recipe.base || location.href);
   if (generation !== photoGeneration) return;
   status(
-    `“${recipe.name}” from TheMealDB — review and save.` +
+    `“${recipe.name}” from ${recipe.source || "TheMealDB"} — review and save.` +
+      (recipe.fromReader ? " Please double-check the ingredients and steps." : "") +
       (recipePreviewUrl && !photo ? " Image will be saved as a link." : ""),
   );
 }
