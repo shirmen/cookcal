@@ -21,7 +21,7 @@
     <main>
       <header class="app-header">
         <h1>CookCal</h1>
-        <button class="header-signout" id="signOut" type="button" hidden>Sign Out</button>
+        <button class="header-signout" id="signOut" type="button" hidden>Log Out</button>
       </header>
       <div class="sub" id="count" hidden></div>
       <section id="recipesView">
@@ -66,31 +66,26 @@
           </div>
         </div>
         <form id="form" class="editonly">
-          <div class="photo-preview" id="photoPreview">
-            <span id="photoPreviewEmpty">Recipe image will appear here</span>
-            <img id="photoPreviewImage" alt="Recipe image" hidden />
-          </div>
-          <div id="photoAction">
-            <button class="scan" type="button" id="scanBtn" hidden>
-              ✨ Read recipe text from photo
-            </button>
-          </div>
           <div id="manualFields">
             <p id="recipeError" role="alert" hidden></p>
-            <label class="f" id="manualPhotoField"
-              >Photo<input type="file" id="manualPhoto" accept="image/*"
-            /></label>
             <label class="f"
               >Title<input type="text" id="title" placeholder="e.g. Garlic butter pasta" required
             /></label>
             <label class="f"
-              >Ingredients (one per line)<textarea id="ing" rows="3" required></textarea>
+              >Ingredients (one per line)<textarea id="ing" rows="3"></textarea>
             </label>
             <label class="f"
-              >Steps (one per line)<textarea id="steps" rows="3" required></textarea>
+              >Steps (one per line)<textarea id="steps" rows="3"></textarea>
             </label>
-            <button class="save" type="submit" id="saveBtn">Save recipe</button>
-            <button class="sec" type="button" id="cancelEdit" hidden>Cancel editing</button>
+            <label class="f" id="manualPhotoField"
+              >Photo<input type="file" id="manualPhoto" accept="image/*"
+            /></label>
+            <div class="photo-preview" id="photoPreview">
+              <span id="photoPreviewEmpty">Recipe image will appear here--</span>
+              <img id="photoPreviewImage" alt="Recipe image" hidden />
+            </div>
+            <button class="save" type="submit" id="saveBtn">Save</button>
+            <button class="sec" type="button" id="cancelEdit" hidden>Cancel</button>
           </div>
         </form>
       </section>
@@ -195,8 +190,10 @@
       <form id="mealPickerForm">
         <h2 id="mealPickerTitle">Add a recipe</h2>
         <p id="mealPickerContext"></p>
-        <label for="mealPickerRecipe">Saved recipe</label>
-        <select id="mealPickerRecipe" required></select>
+        <label for="mealPickerRecipe">Choose from saved recipes</label>
+        <select id="mealPickerRecipe"></select>
+        <label for="mealPickerNewTitle">Or add a new meal title</label>
+        <input type="text" id="mealPickerNewTitle" placeholder="e.g. Garlic butter pasta" />
         <p id="mealPickerStatus" role="status" hidden></p>
         <div class="row">
           <button type="button" id="mealPickerCancel">Cancel</button>

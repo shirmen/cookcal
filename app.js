@@ -153,7 +153,6 @@ async function pick(f) {
   const generation = ++photoGeneration;
   const pending = ++manualPhotoPending;
   $("saveBtn").disabled = true;
-  $("scanBtn").disabled = true;
   let resized;
   try {
     resized = await shrink(f);
@@ -166,13 +165,11 @@ async function pick(f) {
   } finally {
     if (pending === manualPhotoPending) {
       $("saveBtn").disabled = false;
-      $("scanBtn").disabled = false;
     }
   }
   if (generation !== photoGeneration) return;
   photoFile = f;
   photo = resized;
-  $("scanBtn").hidden = false;
   updateRecipePreview();
 }
 $("manualPhoto").onchange = (e) => pick(e.target.files[0]);
@@ -197,10 +194,14 @@ const BULLET = /^\s*(?:[-*•·▪◦□☐]|\d+[.)])\s+/;
 const clean = (s) => s.replace(BULLET, "").replace(/\s+/g, " ").trim();
 const decode = (s) =>
   new DOMParser().parseFromString(String(s), "text/html").documentElement.textContent;
+// Drops "Step 1", "STEP 2:" labels, whether inline or on a line of their own.
+const STEP_LABEL = /^\s*step\s*\d+\s*[:.)\-–—]*\s*/i;
+const stripStepLabels = (steps) =>
+  steps.map((x) => String(x).replace(STEP_LABEL, "").trim()).filter(Boolean);
 function fillForm(r, replace = false) {
   if (replace || r.title) $("title").value = r.title || "";
   if (replace || r.ing?.length) $("ing").value = (r.ing || []).join("\n");
-  if (replace || r.steps?.length) $("steps").value = (r.steps || []).join("\n");
+  if (replace || r.steps?.length) $("steps").value = stripStepLabels(r.steps || []).join("\n");
 }
 // Headings are often letter-spaced ("I N G R E D I E N T S"), so compare with everything but letters removed.
 function headKind(l) {
@@ -762,51 +763,7 @@ function ocrLines(data) {
     })
     .join("\n");
 }
-async function recognize(T, canvas) {
-  const worker = await T.createWorker("eng", 1, {
-    logger: (m) => {
-      if (m.status === "recognizing text") busy(`Reading image… ${Math.round(m.progress * 100)}%`);
-    },
-  });
-  try {
-    await worker.setParameters({ preserve_interword_spaces: "1", user_defined_dpi: "300" });
-    let best = null;
-    // Auto layout first (handles columns); fall back to a single uniform block if confidence is poor.
-    for (const psm of ["3", "6"]) {
-      await worker.setParameters({ tessedit_pageseg_mode: psm });
-      const { data } = await worker.recognize(canvas);
-      if (!best || data.confidence > best.confidence) best = data;
-      if (best.confidence >= 75) break;
-    }
-    return best;
-  } finally {
-    await worker.terminate();
-  }
-}
-$("scanBtn").onclick = async () => {
-  const src = photoFile || photo;
-  if (!src) return;
-  const b = $("scanBtn");
-  b.disabled = true;
-  showRecipeError("");
-  busy("Reading image…");
-  try {
-    const T = await loadTesseract();
-    busy("Reading image…");
-    const data = await recognize(T, await preprocess(src));
-    const r = parseRecipeText(ocrLines(data));
-    if (!r.ing.length && !r.steps.length && !r.title) {
-      showRecipeError("No text found in that photo.");
-      return;
-    }
-    fillForm(r);
-  } catch (e) {
-    showRecipeError(e.message || "Could not read the photo.");
-  } finally {
-    b.disabled = false;
-    busy("");
-  }
-};
+
 function card(r) {
   const d = document.createElement("article");
   d.className = "card";
@@ -876,7 +833,6 @@ function setRecipePreview(src, base) {
   photo = null;
   photoFile = null;
   $("manualPhoto").value = "";
-  $("scanBtn").hidden = true;
   recipePreviewUrl = null;
   if (src) {
     try {
@@ -890,7 +846,6 @@ function resetForm() {
   photoGeneration++;
   manualPhotoPending++;
   $("saveBtn").disabled = false;
-  $("scanBtn").disabled = false;
   editing = null;
   $("form").reset();
   setEditingView(false);
@@ -899,9 +854,8 @@ function resetForm() {
   recipePreviewUrl = null;
   photoFile = null;
   updateRecipePreview();
-  $("scanBtn").hidden = true;
   showRecipeError("");
-  $("saveBtn").textContent = "Save recipe";
+  $("saveBtn").textContent = "Save";
   $("cancelEdit").hidden = true;
 }
 $("form").onsubmit = (e) => {
@@ -949,7 +903,6 @@ $("list").addEventListener("click", (e) => {
     photo = r.photo || null;
     photoFile = null;
     updateRecipePreview();
-    $("scanBtn").hidden = !photo;
     $("title").value = r.title;
     $("ing").value = r.ing.join("\n");
     $("steps").value = r.steps.join("\n");
@@ -1001,7 +954,10 @@ function normPlan(p) {
     const a = p[k]
       .map((x) =>
         x && typeof x === "object"
-          ? { id: x.id, slot: SLOTS.some((s) => s[0] === x.slot) ? x.slot : "dinner" }
+          ? {
+              ...(typeof x.title === "string" && x.title ? { title: x.title } : { id: x.id }),
+              slot: SLOTS.some((s) => s[0] === x.slot) ? x.slot : "dinner",
+            }
           : { id: x, slot: "dinner" },
       )
       .filter((entry) => {
@@ -1103,9 +1059,9 @@ function buildMealTable(days, label) {
       button.className = "week-cell" + (key === sel ? " sel" : "");
       button.dataset.date = key;
       button.dataset.slot = slot;
-      const planned = (plan[key] || []).find((entry) => entry.slot === slot && byId(entry.id));
+      const planned = (plan[key] || []).find((entry) => entry.slot === slot && entryRecipe(entry));
       if (planned) {
-        const recipe = byId(planned.id);
+        const recipe = entryRecipe(planned);
         button.setAttribute(
           "aria-label",
           `${mealLabel}: ${recipe.title}, ${date.toLocaleDateString(undefined, { weekday: "long" })}`,
@@ -1191,7 +1147,7 @@ function renderDay() {
   });
   const list = $("meals");
   list.innerHTML = "";
-  const entries = (plan[sel] || []).map((e, i) => ({ ...e, i })).filter((e) => byId(e.id));
+  const entries = (plan[sel] || []).map((e, i) => ({ ...e, i })).filter((e) => entryRecipe(e));
   SLOTS.forEach(([key, label]) => {
     const sec = document.createElement("div");
     sec.className = "slot";
@@ -1201,7 +1157,7 @@ function renderDay() {
     entries
       .filter((e) => e.slot === key)
       .forEach((e) => {
-        const r = byId(e.id),
+        const r = entryRecipe(e),
           m = document.createElement("div");
         m.className = "meal";
         m.dataset.idx = e.i;
@@ -1235,12 +1191,17 @@ function renderDay() {
     list.appendChild(sec);
   });
 }
-function addMealToPlan(date, slot, id) {
-  if (!SLOTS.some(([key]) => key === slot) || !byId(id)) return false;
+// Custom meals hold only a title and are not saved as recipes.
+const entryRecipe = (entry) =>
+  entry.title ? { title: entry.title, ing: [], steps: [] } : byId(entry.id);
+const entryKey = (entry) => (entry.title ? "title:" + entry.title : String(entry.id));
+const mealEntry = (slot, id, title) => (title ? { title, slot } : { id, slot });
+function addMealToPlan(date, slot, id, title) {
+  if (!SLOTS.some(([key]) => key === slot) || (!title && !byId(id))) return false;
   const previous = plan[date];
-  if ((previous || []).some((entry) => entry.slot === slot && byId(entry.id))) return false;
+  if ((previous || []).some((entry) => entry.slot === slot && entryRecipe(entry))) return false;
   plan[date] = (previous || []).filter((entry) => entry.slot !== slot);
-  plan[date].push({ id, slot });
+  plan[date].push(mealEntry(slot, id, title));
   if (!savePlan()) {
     if (previous) plan[date] = previous;
     else delete plan[date];
@@ -1249,14 +1210,14 @@ function addMealToPlan(date, slot, id) {
   return true;
 }
 
-function changeMealInPlan(date, slot, originalId, id) {
-  if (!SLOTS.some(([key]) => key === slot) || !byId(id)) return false;
+function changeMealInPlan(date, slot, originalKey, id, title) {
+  if (!SLOTS.some(([key]) => key === slot) || (!title && !byId(id))) return false;
   const previous = plan[date];
   const index = (previous || []).findIndex(
-    (entry) => entry.slot === slot && entry.id == originalId && byId(entry.id),
+    (entry) => entry.slot === slot && entryKey(entry) === String(originalKey) && entryRecipe(entry),
   );
   if (index < 0) return false;
-  plan[date] = previous.map((entry, i) => (i === index ? { id, slot } : entry));
+  plan[date] = previous.map((entry, i) => (i === index ? mealEntry(slot, id, title) : entry));
   if (!savePlan()) {
     plan[date] = previous;
     return false;
@@ -1269,7 +1230,7 @@ function openMealPicker(date, slot) {
   if (!label) return;
   const dialog = $("mealPicker");
   const select = $("mealPickerRecipe");
-  const planned = (plan[date] || []).find((entry) => entry.slot === slot && byId(entry.id));
+  const planned = (plan[date] || []).find((entry) => entry.slot === slot && entryRecipe(entry));
   $("mealPickerTitle").textContent = planned ? "Change recipe" : "Add a recipe";
   $("mealPickerAdd").textContent = planned ? "Change" : "Add";
   $("mealPickerContext").textContent =
@@ -1279,7 +1240,7 @@ function openMealPicker(date, slot) {
   select.replaceChildren();
   const placeholder = document.createElement("option");
   placeholder.value = "";
-  placeholder.textContent = recipes.length ? "Choose a saved recipe…" : "No saved recipes yet.";
+  placeholder.textContent = recipes.length ? "Choose…" : "No saved recipes yet.";
   select.appendChild(placeholder);
   recipes.forEach((recipe) => {
     const option = document.createElement("option");
@@ -1287,16 +1248,16 @@ function openMealPicker(date, slot) {
     option.textContent = recipe.title;
     select.appendChild(option);
   });
-  if (planned) select.value = planned.id;
+  if (planned && !planned.title) select.value = planned.id;
   select.disabled = !recipes.length;
-  $("mealPickerAdd").disabled = !recipes.length;
+  $("mealPickerNewTitle").value = planned?.title || "";
   $("mealPickerStatus").hidden = true;
   dialog.dataset.date = date;
   dialog.dataset.slot = slot;
-  dialog.dataset.originalId = planned ? planned.id : "";
+  dialog.dataset.originalKey = planned ? entryKey(planned) : "";
   dialog.showModal();
   if (recipes.length) select.focus();
-  else $("mealPickerCancel").focus();
+  else $("mealPickerNewTitle").focus();
 }
 
 $("week").addEventListener("click", (e) => {
@@ -1317,13 +1278,14 @@ $("mealPicker").addEventListener("close", () => {
 $("mealPickerForm").addEventListener("submit", (e) => {
   e.preventDefault();
   const dialog = $("mealPicker");
-  const { date, slot, originalId } = dialog.dataset;
+  const { date, slot, originalKey } = dialog.dataset;
+  const title = $("mealPickerNewTitle").value.trim();
   const id = $("mealPickerRecipe").value;
-  const saved = originalId
-    ? changeMealInPlan(date, slot, originalId, id)
-    : addMealToPlan(date, slot, id);
+  const saved = originalKey
+    ? changeMealInPlan(date, slot, originalKey, id, title)
+    : addMealToPlan(date, slot, id, title);
   if (!saved) {
-    $("mealPickerStatus").textContent = originalId
+    $("mealPickerStatus").textContent = originalKey
       ? "Could not change that recipe. The slot may have changed."
       : "Could not add that recipe. The slot may no longer be empty.";
     $("mealPickerStatus").hidden = false;
@@ -1684,7 +1646,7 @@ function renderShop() {
     const d = new Date(week);
     d.setDate(d.getDate() + i);
     (plan[ymd(d)] || []).forEach((e) => {
-      const r = byId(e.id);
+      const r = entryRecipe(e);
       if (!r) return;
       r.ing.forEach((t) => {
         const p = parseIng(t),

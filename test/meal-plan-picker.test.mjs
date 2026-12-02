@@ -4,7 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const source = await readFile(new URL("../app.js", import.meta.url), "utf8");
-const start = source.indexOf("function addMealToPlan(");
+const start = source.indexOf("// Custom meals hold");
 const end = source.indexOf("function openMealPicker(", start);
 assert.ok(start >= 0 && end > start);
 
@@ -57,7 +57,7 @@ test("adds the saved recipe to the selected date and slot", () => {
     const elements = {};
     for (const id of [
       "week", "mealPicker", "mealPickerRecipe", "mealPickerContext", "mealPickerTitle",
-      "mealPickerAdd", "mealPickerStatus", "mealPickerCancel", "mealPickerForm",
+      "mealPickerAdd", "mealPickerNewTitle", "mealPickerStatus", "mealPickerCancel", "mealPickerForm",
     ]) {
       elements[id] = {
         dataset: {},
@@ -111,6 +111,21 @@ test("adds the saved recipe to the selected date and slot", () => {
     elements.mealPickerRecipe.value = "1";
     handlers["mealPickerForm:submit"]({ preventDefault() {} });
     assert.equal(vm.runInContext('plan["2026-12-02"][1].id', context), "1");
+
+    clickCell("breakfast", false);
+    elements.mealPickerNewTitle.value = " Toast ";
+    handlers["mealPickerForm:submit"]({ preventDefault() {} });
+    assert.deepEqual(
+      JSON.parse(vm.runInContext('JSON.stringify([recipes.length, plan["2026-12-02"][1]])', context)),
+      [2, { title: "Toast", slot: "breakfast" }],
+    );
+
+    clickCell("breakfast", false);
+    assert.equal(elements.mealPickerNewTitle.value, "Toast");
+    elements.mealPickerNewTitle.value = "";
+    elements.mealPickerRecipe.value = "2";
+    handlers["mealPickerForm:submit"]({ preventDefault() {} });
+    assert.equal(vm.runInContext('plan["2026-12-02"][1].id', context), "2");
   });
 test("does not overwrite a filled slot or add an invalid recipe", () => {
   const planner = createPlanner({ "2026-12-02": [{ id: "1", slot: "dinner" }] });
