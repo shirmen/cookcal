@@ -61,6 +61,6 @@ test("reports failure when both the API and page reader are unavailable", async 
   });
   await assert.rejects(
     fetchRecipe("https://example.com/recipe"),
-    /Could not reach the recipe import service or read this page/,
+    /Recipe import is unavailable right now.*create the recipe manually/,
   );
 });

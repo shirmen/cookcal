@@ -385,7 +385,9 @@ async function fetchRecipe(url) {
         return await fetchRecipeFromReader(url);
       } catch (error) {
         console.error("Page reader could not import the recipe.", error);
-        throw new Error("Could not reach the recipe import service or read this page. Please try again.");
+        throw new Error(
+          "Recipe import is unavailable right now. Try again later or create the recipe manually.",
+        );
       }
     }
     let payload;
