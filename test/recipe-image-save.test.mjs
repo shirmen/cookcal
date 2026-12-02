@@ -79,3 +79,55 @@ test("saves the copied image when it is available", async () => {
   app.submit();
   assert.equal(app.saved()[0].photo, "data:image/jpeg;base64,copied");
 });
+
+test("manual photo upload preserves the form mode and saves the selected image", async () => {
+  let finishResize;
+  const elements = {
+    file: {},
+    manualPhoto: {},
+    saveBtn: {},
+    scanBtn: {},
+    form: {},
+    title: { value: "Soup" },
+    ing: { value: "Carrot" },
+    steps: { value: "Cook" },
+  };
+  const drop = {
+    style: {},
+    classList: { add() {}, remove() {} },
+    querySelector: () => ({}),
+  };
+  elements.drop = drop;
+  const context = vm.createContext({
+    $: (id) => elements[id],
+    shrink: () => new Promise((resolve) => { finishResize = resolve; }),
+    updateRecipePreview() {},
+    status() {},
+    console,
+    Date,
+  });
+  const pickStart = source.indexOf("let photoFile = null;");
+  const pickEnd = source.indexOf("const lines =", pickStart);
+  assert.ok(pickStart >= 0 && pickEnd > pickStart);
+  vm.runInContext(
+    `let photo = null, recipePreviewUrl = null, photoGeneration = 0;
+     let createMode = "manual", recipes = [], editing = null, saved;
+     function setCreateMode(mode) { createMode = mode; }
+     function save() { saved = recipes; return true; }
+     function resetForm() {}
+     function render() {}
+     const lines = (text) => text.split("\\n");
+     ${source.slice(pickStart, pickEnd)}
+     ${source.slice(saveStart, saveEnd)}`,
+    context,
+  );
+
+  const upload = elements.manualPhoto.onchange({ target: { files: [{ type: "image/png" }] } });
+  assert.equal(elements.saveBtn.disabled, true);
+  finishResize("data:image/jpeg;base64,manual");
+  await upload;
+  assert.equal(elements.saveBtn.disabled, false);
+  assert.equal(vm.runInContext("createMode", context), "manual");
+  elements.form.onsubmit({ preventDefault() {} });
+  assert.equal(vm.runInContext("saved[0].photo", context), "data:image/jpeg;base64,manual");
+});
