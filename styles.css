@@ -55,6 +55,30 @@ body {
   padding: max(32px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
     max(104px, calc(88px + env(safe-area-inset-bottom))) max(16px, env(safe-area-inset-left));
   touch-action: manipulation;
+  overscroll-behavior-y: none;
+  -webkit-text-size-adjust: 100%;
+  -webkit-touch-callout: none;
+}
+
+button,
+.tabs,
+.week-grid,
+.card .toggle {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+select {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+@media (display-mode: standalone) {
+  body {
+    padding-top: max(16px, env(safe-area-inset-top));
+  }
 }
 
 main {
