@@ -342,21 +342,52 @@ function cleanUrl(u) {
     .forEach((k) => x.searchParams.delete(k));
   return x.href;
 }
-// Try every proxy until one returns a page that actually contains recipe data (some return bot-check pages).
+async function fetchRecipeFromReader(url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  try {
+    const response = await fetch("https://r.jina.ai/" + url, {
+      headers: { "X-Return-Format": "html" },
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error(`Page reader returned HTTP ${response.status}.`);
+    const recipe = recipeFromHtml(await response.text());
+    if (!recipe || !recipe.title || (!recipe.ing.length && !recipe.steps.length)) {
+      throw new Error("No recipe data found by the page reader.");
+    }
+    return { ...recipe, fromReader: true };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchRecipe(url) {
   if (!CFG?.projectId) throw new Error("Recipe link import is not configured.");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 25000);
   try {
-    const response = await fetch(
-      `https://us-central1-${CFG.projectId}.cloudfunctions.net/recipeApi/api/extract`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
-        signal: controller.signal,
-      },
-    );
+    let response;
+    try {
+      response = await fetch(
+        `https://us-central1-${CFG.projectId}.cloudfunctions.net/recipeApi/api/extract`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url }),
+          signal: controller.signal,
+        },
+      );
+    } catch (error) {
+      console.warn("Recipe import API unavailable; trying the page reader.", error);
+    }
+    if (!response || response.status === 404 || response.status >= 500) {
+      try {
+        return await fetchRecipeFromReader(url);
+      } catch (error) {
+        console.error("Page reader could not import the recipe.", error);
+        throw new Error("Could not reach the recipe import service or read this page. Please try again.");
+      }
+    }
     let payload;
     try {
       payload = await response.json();
@@ -417,8 +448,8 @@ $("importBtn").onclick = async () => {
     fillForm(r);
     await setImage(r.image, u);
     status(
-      r.fromText
-        ? "Imported from page text — please double-check the ingredients and steps."
+      r.fromReader
+        ? "Imported using a page reader — please double-check the ingredients and steps."
         : "Imported — review and save.",
     );
     $("url").value = "";
