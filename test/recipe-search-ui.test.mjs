@@ -122,7 +122,7 @@ test("recipe results replace old form fields while partial OCR preserves them", 
     steps: { value: "Old step" },
   };
   const context = vm.createContext({ $: (id) => elements[id] });
-  const fillStart = source.indexOf("function fillForm(");
+  const fillStart = source.indexOf("// Drops");
   const fillEnd = source.indexOf("// Headings", fillStart);
   assert.ok(fillStart >= 0 && fillEnd > fillStart);
   vm.runInContext(source.slice(fillStart, fillEnd), context);
@@ -134,6 +134,16 @@ test("recipe results replace old form fields while partial OCR preserves them", 
   assert.equal(elements.title.value, "New title");
   assert.equal(elements.ing.value, "OCR ingredient");
   assert.equal(elements.steps.value, "New step");
+});
+
+test("step labels are removed from filled steps", () => {
+  const elements = { title: {}, ing: {}, steps: {} };
+  const context = vm.createContext({ $: (id) => elements[id] });
+  const fillStart = source.indexOf("// Drops");
+  const fillEnd = source.indexOf("// Headings", fillStart);
+  vm.runInContext(source.slice(fillStart, fillEnd), context);
+  context.fillForm({ steps: ["STEP 1", "Chop", "Step 2: Fry", "Stepping stone"] }, true);
+  assert.equal(elements.steps.value, "Chop\nFry\nStepping stone");
 });
 
 test("recipe errors are shown and can be cleared", () => {

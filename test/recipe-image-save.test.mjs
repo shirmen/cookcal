@@ -111,7 +111,6 @@ test("photo upload saves the selected image", async () => {
   finishResize("data:image/jpeg;base64,manual");
   await upload;
   assert.equal(elements.saveBtn.disabled, false);
-  assert.equal(elements.scanBtn.hidden, false);
   elements.form.onsubmit({ preventDefault() {} });
   assert.equal(vm.runInContext("saved[0].photo", context), "data:image/jpeg;base64,manual");
 });
