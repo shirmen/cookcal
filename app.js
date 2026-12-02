@@ -116,19 +116,29 @@ function save() {
   }
 }
 let photo = null,
-  recipePreviewUrl = null;
+  recipePreviewUrl = null,
+  photoGeneration = 0;
 function shrink(file) {
-  return new Promise((res) => {
+  return new Promise((res, reject) => {
     const img = new Image(),
       url = URL.createObjectURL(file);
     img.onload = () => {
-      const s = Math.min(1, 720 / img.width),
-        c = document.createElement("canvas");
-      c.width = img.width * s;
-      c.height = img.height * s;
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      try {
+        const s = Math.min(1, 720 / img.width),
+          c = document.createElement("canvas");
+        c.width = img.width * s;
+        c.height = img.height * s;
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        res(c.toDataURL("image/jpeg", 0.8));
+      } catch (error) {
+        reject(error);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    };
+    img.onerror = () => {
       URL.revokeObjectURL(url);
-      res(c.toDataURL("image/jpeg", 0.8));
+      reject(new Error("Could not read the image."));
     };
     img.src = url;
   });
@@ -137,9 +147,21 @@ let photoFile = null;
 async function pick(f) {
   if (!f || !f.type.startsWith("image/")) return;
   if (createMode !== "photo") setCreateMode("photo");
+  const generation = ++photoGeneration;
   photoFile = f;
   $("scanBtn").hidden = false;
-  photo = await shrink(f);
+  let resized;
+  try {
+    resized = await shrink(f);
+  } catch (error) {
+    if (generation === photoGeneration) {
+      console.error("Could not process the uploaded image.", error);
+      status("Could not read the image. Please try another photo.");
+    }
+    return;
+  }
+  if (generation !== photoGeneration) return;
+  photo = resized;
   $("drop").style.backgroundImage = `url(${photo})`;
   $("drop").classList.add("has");
   $("drop").querySelector("span").textContent = "Change photo";
@@ -450,12 +472,21 @@ $("importBtn").onclick = async () => {
       return;
     }
     fillForm(r);
+    if (!photoFile && !editing) {
+      photo = null;
+      drop.style.backgroundImage = "";
+      drop.classList.remove("has");
+      drop.querySelector("span").textContent = "📷 Upload a photo";
+    }
     setRecipePreview(r.image, u);
+    const generation = photoGeneration;
     await setImage(r.image, u);
+    if (generation !== photoGeneration) return;
     status(
-      r.fromReader
+      (r.fromReader
         ? "Imported using a page reader — please double-check the ingredients and steps."
-        : "Imported — review and save.",
+        : "Imported — review and save.") +
+        (recipePreviewUrl && !photo ? " Image will be saved as a link." : ""),
     );
     $("url").value = "";
     $("createOptions").hidden = true;
@@ -470,13 +501,18 @@ $("importBtn").onclick = async () => {
 };
 async function setImage(src, base) {
   if (!src || photo) return;
+  const generation = photoGeneration;
   try {
-    photo = await shrink(await fetchVia(new URL(src, base).href, "blob"));
+    const image = await shrink(await fetchVia(new URL(src, base).href, "blob"));
+    if (generation !== photoGeneration || photo) return;
+    photo = image;
     drop.style.backgroundImage = `url(${photo})`;
     drop.classList.add("has");
     drop.querySelector("span").textContent = "Change photo";
     updateRecipePreview();
-  } catch {}
+  } catch (error) {
+    console.warn("Could not copy the recipe image; keeping its link.", error);
+  }
 }
 const STOP = new Set([
   "recipe",
@@ -630,9 +666,14 @@ async function applyCandidate(r) {
   }
   fillForm(r);
   setRecipePreview(r.image, r.base || location.href);
+  const generation = photoGeneration;
   await setImage(r.image, r.base || location.href);
+  if (generation !== photoGeneration) return;
   $("nextBtn").hidden = cands.length < 2;
-  status(`“${r.title}” from ${r.source} (${ci + 1} of ${cands.length}) — review and save.`);
+  status(
+    `“${r.title}” from ${r.source} (${ci + 1} of ${cands.length}) — review and save.` +
+      (recipePreviewUrl && !photo ? " Image will be saved as a link." : ""),
+  );
 }
 $("searchBtn").onclick = async () => {
   if (createMode !== "search") setCreateMode("search");
@@ -941,6 +982,7 @@ function updateRecipePreview() {
   else image.removeAttribute("src");
 }
 function setRecipePreview(src, base) {
+  photoGeneration++;
   recipePreviewUrl = null;
   if (src) {
     try {
@@ -963,6 +1005,7 @@ $("createOptions").addEventListener("keydown", (e) => {
 });
 $("backCreateOptions").onclick = () => setCreateMode(null);
 function resetForm() {
+  photoGeneration++;
   editing = null;
   $("form").reset();
   setCreateMode(null);
@@ -987,7 +1030,7 @@ $("form").onsubmit = (e) => {
     title: $("title").value.trim(),
     ing: lines($("ing").value),
     steps: lines($("steps").value),
-    photo,
+    photo: photo || recipePreviewUrl,
   };
   const before = recipes.slice();
   if (editing) {
@@ -1018,6 +1061,8 @@ $("list").addEventListener("click", (e) => {
     c.querySelector(".toggle").textContent = o ? "Hide recipe" : "View recipe";
   } else if (e.target.classList.contains("edit")) {
     const r = recipes.find((x) => x.id == c.dataset.id);
+    photoGeneration++;
+    recipePreviewUrl = null;
     editing = r.id;
     setFormOpen(true);
     setCreateMode("edit");
