@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 const source = await readFile(new URL("../app.js", import.meta.url), "utf8");
 const imageStart = source.indexOf("async function setImage(");
-const imageEnd = source.indexOf("const STOP =", imageStart);
+const imageEnd = source.indexOf("async function findRecipeByName(", imageStart);
 const saveStart = source.indexOf('$("form").onsubmit =');
 const saveEnd = source.indexOf('$("cancelEdit").onclick', saveStart);
 assert.ok(imageStart >= 0 && imageEnd > imageStart && saveStart >= 0 && saveEnd > saveStart);
