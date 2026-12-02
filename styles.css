@@ -418,6 +418,21 @@ dialog.confirm button.danger {
   margin-bottom: 16px;
 }
 
+#mealPickerRecipe {
+  color-scheme: light;
+}
+
+#mealPickerRecipe option {
+  color: var(--text);
+  background-color: var(--card);
+}
+
+@media (prefers-color-scheme: dark) {
+  #mealPickerRecipe {
+    color-scheme: dark;
+  }
+}
+
 button.save:hover {
   opacity: 0.9;
 }
@@ -949,7 +964,7 @@ html[data-auth="out"] .editonly {
 }
 
 .week-cell {
-  min-height: 112px;
+  min-height: 78px;
   display: flex;
   flex-direction: column;
   align-items: center;
