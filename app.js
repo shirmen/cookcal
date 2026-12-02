@@ -1,3 +1,5 @@
+import { searchRecipeByName, validateQueryInput } from "./functions/recipe-search.js";
+
 const KEY = "recipe-box-v1";
 const $ = (id) => document.getElementById(id);
 const PKEY = "recipe-box-plan-v1";
@@ -514,164 +516,63 @@ async function setImage(src, base) {
     console.warn("Could not copy the recipe image; keeping its link.", error);
   }
 }
-const STOP = new Set([
-  "recipe",
-  "recipes",
-  "best",
-  "easy",
-  "simple",
-  "quick",
-  "homemade",
-  "the",
-  "a",
-  "an",
-  "of",
-  "with",
-  "and",
-  "for",
-  "how",
-  "to",
-  "make",
-  "my",
-  "style",
-]);
-const stem = (w) =>
-  w
-    .replace(/ies$/, "y")
-    .replace(/oes$/, "o")
-    .replace(/(ch|sh|x|s|z)es$/, "$1")
-    .replace(/([^s])s$/, "$1");
-const tokens = (t) =>
-  (
-    t
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .match(/[a-z]+/g) || []
-  )
-    .filter((w) => !STOP.has(w))
-    .map(stem);
-// Fraction of query words found in the title, with a bonus when the title contains the whole phrase in order.
-function relevance(r, q) {
-  const qt = tokens(q);
-  if (!qt.length) return 1;
-  const tt = tokens(r.title || ""),
-    set = new Set(tt);
-  let f = qt.filter((w) => set.has(w)).length / qt.length;
-  if (tt.join(" ").includes(qt.join(" "))) f += 0.5;
-  return f - Math.max(0, tt.length - qt.length - 4) * 0.03;
-}
-const quality = (r) =>
-  (r.rating && r.votes ? r.rating * Math.log10(1 + r.votes) : 0) +
-  Math.min(r.ing.length, 12) / 4 +
-  Math.min(r.steps.length, 10) / 5 +
-  (r.image ? 1 : 0);
-const rank = (c, q) =>
-  c
-    .map((r) => ({ r, rel: relevance(r, q) }))
-    .filter((x) => x.rel >= 0.5)
-    .sort((a, b) => b.rel * 8 + quality(b.r) - (a.rel * 8 + quality(a.r)))
-    .map((x) => x.r);
-const mealOf = (m) => {
-  const ing = [];
-  for (let i = 1; i <= 20; i++) {
-    const a = (m["strIngredient" + i] || "").trim(),
-      b = (m["strMeasure" + i] || "").trim();
-    if (a) ing.push(clean(`${b} ${a}`));
+async function findRecipeByName(rawQuery) {
+  const query = validateQueryInput({ query: rawQuery });
+  let response;
+  if (CFG?.projectId) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      response = await fetch(
+        `https://us-central1-${CFG.projectId}.cloudfunctions.net/recipeApi/api/search`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query }),
+          signal: controller.signal,
+        },
+      );
+    } catch (error) {
+      console.warn("Recipe search API unavailable; searching TheMealDB directly.", error);
+    } finally {
+      clearTimeout(timer);
+    }
   }
-  return {
-    title: m.strMeal,
-    ing,
-    steps: (m.strInstructions || "")
-      .split(/\r?\n/)
-      .map(clean)
-      .filter((x) => x.length > 2 && !/^step\s*\d+$/i.test(x)),
-    image: m.strMealThumb,
-    source: "TheMealDB",
-  };
-};
-const mealApi = async (path) => {
-  try {
-    return (
-      JSON.parse(await fetchVia("https://www.themealdb.com/api/json/v1/1/" + path, "text")).meals ||
-      []
-    );
-  } catch {
-    return [];
+
+  if (response && response.ok) {
+    const payload = await response.json();
+    if (!payload?.recipe || typeof payload.recipe.name !== "string" ||
+        !Array.isArray(payload.recipe.ingredients) || !Array.isArray(payload.recipe.instructions)) {
+      throw new Error("The recipe search service returned an invalid response.");
+    }
+    return payload.recipe;
   }
-};
-async function mealDb(q) {
-  const t = tokens(q),
-    variants = [...new Set([q.trim(), t.join(" "), ...t.filter((w) => w.length > 3)])]
-      .filter(Boolean)
-      .slice(0, 4);
-  const byName = (
-    await Promise.all(variants.map((v) => mealApi("search.php?s=" + encodeURIComponent(v))))
-  ).flat();
-  let meals = byName;
-  if (!meals.length) {
-    // No name match: look for meals containing the main ingredient, then fetch full details for a few.
-    const brief = (
-      await Promise.all(t.slice(0, 2).map((w) => mealApi("filter.php?i=" + encodeURIComponent(w))))
-    )
-      .flat()
-      .slice(0, 6);
-    meals = (await Promise.all(brief.map((m) => mealApi("lookup.php?i=" + m.idMeal)))).flat();
+  if (response && response.status < 500) {
+    const payload = await response.json().catch(() => null);
+    if (payload?.error?.message) throw new Error(payload.error.message);
+    if (response.status !== 404) {
+      throw new Error(`Recipe search failed (HTTP ${response.status}).`);
+    }
   }
-  const seen = new Set();
-  return meals.filter((m) => !seen.has(m.idMeal) && seen.add(m.idMeal)).map(mealOf);
+  if (response && response.status >= 500) {
+    console.warn(`Recipe search API returned HTTP ${response.status}; searching TheMealDB directly.`);
+  }
+  return searchRecipeByName(query);
 }
-async function webSearch(q) {
-  const html = await fetchVia(
-    "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(q + " recipe"),
-    "text",
-  );
-  const urls = [
-    ...new DOMParser().parseFromString(html, "text/html").querySelectorAll("a.result__a"),
-  ]
-    .map((a) => {
-      try {
-        const h = new URL(a.getAttribute("href"), "https://duckduckgo.com");
-        return h.searchParams.get("uddg") || h.href;
-      } catch {
-        return null;
-      }
-    })
-    .filter((u) => /^https?:/.test(u) && !/duckduckgo\.com/.test(u))
-    .slice(0, 8);
-  const found = await Promise.all(
-    urls.map(async (u) => {
-      try {
-        const r = recipeFromHtml(await fetchVia(u, "text"));
-        if (r) {
-          r.base = u;
-          r.source = new URL(u).hostname;
-        }
-        return r;
-      } catch {
-        return null;
-      }
-    }),
-  );
-  return found.filter((r) => r && r.ing.length && r.steps.length);
-}
-let cands = [],
-  ci = 0;
-async function applyCandidate(r) {
+async function applyCandidate(recipe) {
   if (!photoFile && !editing) {
     photo = null;
     drop.style.backgroundImage = "";
     drop.classList.remove("has");
     drop.querySelector("span").textContent = "📷 Upload a photo";
   }
-  fillForm(r);
-  setRecipePreview(r.image, r.base || location.href);
+  fillForm({ title: recipe.name, ing: recipe.ingredients, steps: recipe.instructions });
+  setRecipePreview(recipe.image, location.href);
   const generation = photoGeneration;
-  await setImage(r.image, r.base || location.href);
+  await setImage(recipe.image, location.href);
   if (generation !== photoGeneration) return;
-  $("nextBtn").hidden = cands.length < 2;
   status(
-    `“${r.title}” from ${r.source} (${ci + 1} of ${cands.length}) — review and save.` +
+    `“${recipe.name}” from TheMealDB — review and save.` +
       (recipePreviewUrl && !photo ? " Image will be saved as a link." : ""),
   );
 }
@@ -681,22 +582,11 @@ $("searchBtn").onclick = async () => {
   if (!q) return;
   const b = $("searchBtn");
   b.disabled = true;
-  $("nextBtn").hidden = true;
   status("");
   busy(`Searching for the best “${q}” recipe…`);
   try {
-    // Query both sources together so a weak match in one doesn't hide a better one in the other.
-    const [m, w] = await Promise.all([mealDb(q).catch(() => []), webSearch(q).catch(() => [])]);
-    cands = rank(
-      [...m, ...w].filter((r) => r.ing.length && r.steps.length),
-      q,
-    );
-    ci = 0;
-    if (!cands.length) {
-      status(`No recipe found for “${q}”. Try a different name or paste a link.`);
-      return;
-    }
-    await applyCandidate(cands[0]);
+    const recipe = await findRecipeByName(q);
+    await applyCandidate(recipe);
     $("q").value = "";
     $("createOptions").hidden = true;
     $("addTitle").hidden = false;
@@ -706,17 +596,6 @@ $("searchBtn").onclick = async () => {
   } finally {
     b.disabled = false;
     busy("");
-  }
-};
-$("nextBtn").onclick = async () => {
-  if (cands.length < 2) return;
-  ci = (ci + 1) % cands.length;
-  const b = $("nextBtn");
-  b.disabled = true;
-  try {
-    await applyCandidate(cands[ci]);
-  } finally {
-    b.disabled = false;
   }
 };
 $("q").onkeydown = (e) => {
@@ -1018,8 +897,6 @@ function resetForm() {
   photoFile = null;
   updateRecipePreview();
   $("scanBtn").hidden = true;
-  $("nextBtn").hidden = true;
-  cands = [];
   status("");
   $("saveBtn").textContent = "Save recipe";
   $("cancelEdit").hidden = true;
