@@ -115,7 +115,8 @@ function save() {
     return false;
   }
 }
-let photo = null;
+let photo = null,
+  recipePreviewUrl = null;
 function shrink(file) {
   return new Promise((res) => {
     const img = new Image(),
@@ -443,11 +444,13 @@ $("importBtn").onclick = async () => {
   busy("Importing recipe…");
   try {
     const r = await fetchRecipe(u);
+    busy("");
     if (!r) {
       status("No recipe data found on that page. Try copying the text instead.");
       return;
     }
     fillForm(r);
+    setRecipePreview(r.image, u);
     await setImage(r.image, u);
     status(
       r.fromReader
@@ -624,9 +627,9 @@ async function applyCandidate(r) {
     drop.style.backgroundImage = "";
     drop.classList.remove("has");
     drop.querySelector("span").textContent = "📷 Upload a photo";
-    updateRecipePreview();
   }
   fillForm(r);
+  setRecipePreview(r.image, r.base || location.href);
   await setImage(r.image, r.base || location.href);
   $("nextBtn").hidden = cands.length < 2;
   status(`“${r.title}” from ${r.source} (${ci + 1} of ${cands.length}) — review and save.`);
@@ -931,10 +934,21 @@ function setCreateMode(mode) {
 }
 function updateRecipePreview() {
   const image = $("photoPreviewImage");
-  image.hidden = !photo;
-  $("photoPreviewEmpty").hidden = !!photo;
-  if (photo) image.src = photo;
+  const src = photo || recipePreviewUrl;
+  image.hidden = !src;
+  $("photoPreviewEmpty").hidden = !!src;
+  if (src) image.src = src;
   else image.removeAttribute("src");
+}
+function setRecipePreview(src, base) {
+  recipePreviewUrl = null;
+  if (src) {
+    try {
+      const url = new URL(src, base);
+      if (url.protocol === "http:" || url.protocol === "https:") recipePreviewUrl = url.href;
+    } catch {}
+  }
+  updateRecipePreview();
 }
 $("createOptions").addEventListener("click", (e) => {
   const button = e.target.closest("[data-create-mode]");
@@ -954,6 +968,7 @@ function resetForm() {
   setCreateMode(null);
   setFormOpen(false);
   photo = null;
+  recipePreviewUrl = null;
   drop.style.backgroundImage = "";
   drop.classList.remove("has");
   drop.querySelector("span").textContent = "📷 Upload a photo";
