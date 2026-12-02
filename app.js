@@ -195,10 +195,10 @@ const BULLET = /^\s*(?:[-*•·▪◦□☐]|\d+[.)])\s+/;
 const clean = (s) => s.replace(BULLET, "").replace(/\s+/g, " ").trim();
 const decode = (s) =>
   new DOMParser().parseFromString(String(s), "text/html").documentElement.textContent;
-function fillForm(r) {
-  if (r.title) $("title").value = r.title;
-  if (r.ing && r.ing.length) $("ing").value = r.ing.join("\n");
-  if (r.steps && r.steps.length) $("steps").value = r.steps.join("\n");
+function fillForm(r, replace = false) {
+  if (replace || r.title) $("title").value = r.title || "";
+  if (replace || r.ing?.length) $("ing").value = (r.ing || []).join("\n");
+  if (replace || r.steps?.length) $("steps").value = (r.steps || []).join("\n");
 }
 // Headings are often letter-spaced ("I N G R E D I E N T S"), so compare with everything but letters removed.
 function headKind(l) {
@@ -447,7 +447,6 @@ async function fetchRecipe(url) {
   }
 }
 $("importBtn").onclick = async () => {
-  if (createMode !== "import") setCreateMode("import");
   let u = $("url").value.trim();
   if (!u) return;
   if (!/^https?:\/\//i.test(u)) u = "https://" + u;
@@ -460,17 +459,16 @@ $("importBtn").onclick = async () => {
   const b = $("importBtn");
   b.disabled = true;
   busy("Importing recipe…");
+  let fetching = true;
   try {
     const r = await fetchRecipe(u);
     busy("");
+    fetching = false;
     if (!r) {
       status("No recipe data found on that page. Try copying the text instead.");
       return;
     }
-    fillForm(r);
-    if (!photoFile && !editing) {
-      photo = null;
-    }
+    fillForm(r, true);
     setRecipePreview(r.image, u);
     const generation = photoGeneration;
     await setImage(r.image, u);
@@ -482,14 +480,11 @@ $("importBtn").onclick = async () => {
         (recipePreviewUrl && !photo ? " Image will be saved as a link." : ""),
     );
     $("url").value = "";
-    $("createOptions").hidden = true;
-    $("addTitle").hidden = false;
-    $("addTitle").textContent = "Create a recipe";
   } catch (e) {
     status(e.message);
   } finally {
     b.disabled = false;
-    busy("");
+    if (fetching) busy("");
   }
 };
 async function setImage(src, base) {
@@ -624,10 +619,7 @@ async function findRecipeByName(rawQuery) {
   }
 }
 async function applyCandidate(recipe) {
-  if (!photoFile && !editing) {
-    photo = null;
-  }
-  fillForm({ title: recipe.name, ing: recipe.ingredients, steps: recipe.instructions });
+  fillForm({ title: recipe.name, ing: recipe.ingredients, steps: recipe.instructions }, true);
   setRecipePreview(recipe.image, recipe.base || location.href);
   const generation = photoGeneration;
   await setImage(recipe.image, recipe.base || location.href);
@@ -639,26 +631,24 @@ async function applyCandidate(recipe) {
   );
 }
 $("searchBtn").onclick = async () => {
-  if (createMode !== "search") setCreateMode("search");
   const q = $("q").value.trim();
   if (!q) return;
   const b = $("searchBtn");
   b.disabled = true;
   status("");
   busy(`Searching for the best “${q}” recipe…`);
+  let searching = true;
   try {
     const recipe = await findRecipeByName(q);
     busy("");
+    searching = false;
     await applyCandidate(recipe);
     $("q").value = "";
-    $("createOptions").hidden = true;
-    $("addTitle").hidden = false;
-    $("addTitle").textContent = "Create a recipe";
   } catch (e) {
     status(e.message);
   } finally {
     b.disabled = false;
-    busy("");
+    if (searching) busy("");
   }
 };
 $("q").onkeydown = (e) => {
@@ -872,7 +862,6 @@ function render() {
   $("count").textContent = `${recipes.length} saved recipe${recipes.length === 1 ? "" : "s"}`;
 }
 let editing = null;
-let createMode = null;
 function setFormOpen(open) {
   showPage(
     open ? "add" : "recipes",
@@ -881,37 +870,9 @@ function setFormOpen(open) {
     ),
   );
 }
-function setCreateMode(mode) {
-  createMode = mode;
-  const inlineMode = mode === "search" || mode === "import";
-  $("createOptions").hidden = !!mode && !inlineMode;
-  $("form").hidden = !mode;
-  $("searchAction").hidden = true;
-  $("importAction").hidden = true;
-  const internetImageMode = mode === "search" || mode === "import";
-  $("photoPreview").hidden = !internetImageMode && mode !== "manual" && mode !== "edit";
-  $("photoAction").hidden = !mode || internetImageMode;
-  $("manualFields").hidden = !mode;
-  $("manualPhotoField").hidden = mode !== "manual" && mode !== "edit";
-  $("backCreateOptions").hidden = mode === "edit";
-
-  $("createOptions").querySelector(".create-choice--search").hidden =
-    mode === "import";
-  $("createOptions").querySelector(".create-choice--import").hidden =
-    mode === "search";
-  document.querySelectorAll("#createOptions [data-create-mode]").forEach((el) => {
-    el.hidden = !!mode;
-  });
-
-  const titles = {
-    search: "Find a recipe by food name",
-    import: "Import a recipe from a link",
-    manual: "Create a recipe manually",
-    edit: "Edit recipe",
-  };
-  $("addTitle").textContent = titles[mode] || "Create a recipe";
-  $("addTitle").hidden = mode === "search";
-  updateRecipePreview();
+function setEditingView(isEditing) {
+  $("createOptions").hidden = isEditing;
+  $("addTitle").textContent = isEditing ? "Edit recipe" : "Create a recipe";
 }
 function updateRecipePreview() {
   const image = $("photoPreviewImage");
@@ -923,6 +884,10 @@ function updateRecipePreview() {
 }
 function setRecipePreview(src, base) {
   photoGeneration++;
+  photo = null;
+  photoFile = null;
+  $("manualPhoto").value = "";
+  $("scanBtn").hidden = true;
   recipePreviewUrl = null;
   if (src) {
     try {
@@ -932,18 +897,6 @@ function setRecipePreview(src, base) {
   }
   updateRecipePreview();
 }
-$("createOptions").addEventListener("click", (e) => {
-  const button = e.target.closest("[data-create-mode]");
-  if (button) setCreateMode(button.dataset.createMode);
-});
-$("createOptions").addEventListener("keydown", (e) => {
-  if (e.key !== "Enter" && e.key !== " ") return;
-  const button = e.target.closest("[data-create-mode]");
-  if (!button) return;
-  e.preventDefault();
-  setCreateMode(button.dataset.createMode);
-});
-$("backCreateOptions").onclick = () => setCreateMode(null);
 function resetForm() {
   photoGeneration++;
   manualPhotoPending++;
@@ -951,7 +904,7 @@ function resetForm() {
   $("scanBtn").disabled = false;
   editing = null;
   $("form").reset();
-  setCreateMode(null);
+  setEditingView(false);
   setFormOpen(false);
   photo = null;
   recipePreviewUrl = null;
@@ -1003,7 +956,7 @@ $("list").addEventListener("click", (e) => {
     recipePreviewUrl = null;
     editing = r.id;
     setFormOpen(true);
-    setCreateMode("edit");
+    setEditingView(true);
     photo = r.photo || null;
     photoFile = null;
     updateRecipePreview();

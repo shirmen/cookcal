@@ -66,34 +66,20 @@
               /><button type="button" id="importBtn">Import</button>
             </div>
           </div>
-          <button class="create-choice" type="button" data-create-mode="manual">
-            <span class="create-icon" aria-hidden="true">✎</span>
-            <span>Create a recipe manually</span>
-          </button>
         </div>
-        <form id="form" class="editonly" hidden>
-          <button class="sec create-back" type="button" id="backCreateOptions">
-            ‹ Back to options
-          </button>
-          <div class="create-method-panel" id="searchAction" hidden>
-            <h2>Find a recipe by food name</h2>
-            <p class="muted">Use the search box above to fetch a recipe.</p>
-          </div>
-          <div class="imp" id="importAction" hidden>
-            <p class="muted">Use the import box above to fetch a recipe.</p>
-          </div>
-          <div class="photo-preview" id="photoPreview" hidden>
+        <form id="form" class="editonly">
+          <div class="photo-preview" id="photoPreview">
             <span id="photoPreviewEmpty">Recipe image will appear here</span>
             <img id="photoPreviewImage" alt="Recipe image" hidden />
           </div>
-          <div id="photoAction" hidden>
+          <div id="photoAction">
             <button class="scan" type="button" id="scanBtn" hidden>
               ✨ Read recipe text from photo
             </button>
           </div>
-          <div id="manualFields" hidden>
+          <div id="manualFields">
             <div id="status" role="status"></div>
-            <label class="f" id="manualPhotoField" hidden
+            <label class="f" id="manualPhotoField"
               >Photo<input type="file" id="manualPhoto" accept="image/*"
             /></label>
             <label class="f"

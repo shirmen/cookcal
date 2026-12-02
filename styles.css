@@ -685,10 +685,9 @@ html[data-auth="out"] .editonly {
   cursor: pointer;
 }
 
-.create-choice[data-create-mode="manual"] {
-  width: 480px;
+#form {
+  margin-top: 12px;
 }
-
 .create-choice--search .imp,
 .create-choice--import .imp {
   width: 100%;
@@ -748,26 +747,6 @@ html[data-auth="out"] .editonly {
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-.create-back {
-  justify-self: start;
-  padding: 0 0 4px;
-}
-
-.create-method-panel {
-  padding: 16px;
-  display: grid;
-  gap: 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--card);
-}
-
-.create-method-panel h2 {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 600;
 }
 
 #manualFields,

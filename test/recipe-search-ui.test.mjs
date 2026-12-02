@@ -82,8 +82,6 @@ test("hides the search overlay before the recipe image finishes loading", async 
   const elements = {
     searchBtn: {},
     q: { value: "ramen" },
-    createOptions: {},
-    addTitle: {},
   };
   let busyMessage;
   let finishImage;
@@ -92,7 +90,6 @@ test("hides the search overlay before the recipe image finishes loading", async 
   const imageStarted = new Promise((resolve) => { startImage = resolve; });
   const context = vm.createContext({
     $: (id) => elements[id],
-    createMode: "search",
     status() {},
     busy: (message) => { busyMessage = message; },
     findRecipeByName: async () => ({ name: "Ramen" }),
@@ -111,7 +108,30 @@ test("hides the search overlay before the recipe image finishes loading", async 
   await imageStarted;
   assert.equal(busyMessage, "");
   assert.equal(elements.searchBtn.disabled, true);
+  busyMessage = "Importing recipe…";
   finishImage();
   await search;
   assert.equal(elements.searchBtn.disabled, false);
+  assert.equal(busyMessage, "Importing recipe…");
+});
+
+test("recipe results replace old form fields while partial OCR preserves them", () => {
+  const elements = {
+    title: { value: "Old title" },
+    ing: { value: "Old ingredient" },
+    steps: { value: "Old step" },
+  };
+  const context = vm.createContext({ $: (id) => elements[id] });
+  const fillStart = source.indexOf("function fillForm(");
+  const fillEnd = source.indexOf("// Headings", fillStart);
+  assert.ok(fillStart >= 0 && fillEnd > fillStart);
+  vm.runInContext(source.slice(fillStart, fillEnd), context);
+  context.fillForm({ title: "New title", ing: [], steps: ["New step"] }, true);
+  assert.equal(elements.title.value, "New title");
+  assert.equal(elements.ing.value, "");
+  assert.equal(elements.steps.value, "New step");
+  context.fillForm({ title: "", ing: ["OCR ingredient"], steps: [] });
+  assert.equal(elements.title.value, "New title");
+  assert.equal(elements.ing.value, "OCR ingredient");
+  assert.equal(elements.steps.value, "New step");
 });

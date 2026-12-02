@@ -72,7 +72,7 @@ test("saves the copied image when it is available", async () => {
   assert.equal(app.saved()[0].photo, "data:image/jpeg;base64,copied");
 });
 
-test("manual photo upload preserves the form mode and saves the selected image", async () => {
+test("photo upload saves the selected image", async () => {
   let finishResize;
   const elements = {
     manualPhoto: {},
@@ -96,7 +96,7 @@ test("manual photo upload preserves the form mode and saves the selected image",
   assert.ok(pickStart >= 0 && pickEnd > pickStart);
   vm.runInContext(
     `let photo = null, recipePreviewUrl = null, photoGeneration = 0;
-     let createMode = "manual", recipes = [], editing = null, saved;
+     let recipes = [], editing = null, saved;
      function save() { saved = recipes; return true; }
      function resetForm() {}
      function render() {}
@@ -112,7 +112,6 @@ test("manual photo upload preserves the form mode and saves the selected image",
   await upload;
   assert.equal(elements.saveBtn.disabled, false);
   assert.equal(elements.scanBtn.hidden, false);
-  assert.equal(vm.runInContext("createMode", context), "manual");
   elements.form.onsubmit({ preventDefault() {} });
   assert.equal(vm.runInContext("saved[0].photo", context), "data:image/jpeg;base64,manual");
 });
