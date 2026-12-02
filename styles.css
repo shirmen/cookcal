@@ -169,42 +169,6 @@ select {
   padding-right: 38px;
 }
 
-.drop {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 150px;
-  border: 1px dashed var(--line);
-  border-radius: 8px;
-  color: var(--accent);
-  cursor: pointer;
-  background: var(--bg) center/cover;
-  transition: opacity 0.2s;
-  font-size: 15px;
-  font-weight: 600;
-  overflow: hidden;
-}
-
-.drop:hover,
-.drop.over {
-  opacity: 0.8;
-}
-
-.drop input {
-  display: none;
-}
-
-.drop.has span {
-  background: rgba(0, 0, 0, 0.45);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  color: #fff;
-  padding: 4px 12px;
-  border-radius: 99px;
-  font-size: 13px;
-}
-
 .imp {
   display: flex;
   gap: 8px;
@@ -757,20 +721,6 @@ html[data-auth="out"] .editonly {
 }
 
 .create-choice.create-choice--import:hover {
-  background: var(--card);
-  border-color: var(--line);
-}
-
-.create-choice--photo {
-  grid-column: 1 / -1;
-  cursor: default;
-}
-
-.create-choice--photo .drop {
-  width: 100%;
-}
-
-.create-choice.create-choice--photo:hover {
   background: var(--card);
   border-color: var(--line);
 }

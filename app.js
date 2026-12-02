@@ -147,14 +147,12 @@ function shrink(file) {
 }
 let photoFile = null;
 let manualPhotoPending = 0;
-async function pick(f, recipePhoto = false) {
+async function pick(f) {
   if (!f || !f.type.startsWith("image/")) return;
-  if (!recipePhoto && createMode !== "photo") setCreateMode("photo");
   const generation = ++photoGeneration;
-  const pending = recipePhoto ? ++manualPhotoPending : null;
-  photoFile = f;
-  if (recipePhoto) $("saveBtn").disabled = true;
-  else $("scanBtn").hidden = false;
+  const pending = ++manualPhotoPending;
+  $("saveBtn").disabled = true;
+  $("scanBtn").disabled = true;
   let resized;
   try {
     resized = await shrink(f);
@@ -165,28 +163,18 @@ async function pick(f, recipePhoto = false) {
     }
     return;
   } finally {
-    if (recipePhoto && pending === manualPhotoPending) $("saveBtn").disabled = false;
+    if (pending === manualPhotoPending) {
+      $("saveBtn").disabled = false;
+      $("scanBtn").disabled = false;
+    }
   }
   if (generation !== photoGeneration) return;
+  photoFile = f;
   photo = resized;
-  $("drop").style.backgroundImage = `url(${photo})`;
-  $("drop").classList.add("has");
-  $("drop").querySelector("span").textContent = "Change photo";
+  $("scanBtn").hidden = false;
   updateRecipePreview();
 }
-$("file").onchange = (e) => pick(e.target.files[0]);
-$("manualPhoto").onchange = (e) => pick(e.target.files[0], true);
-const drop = $("drop");
-drop.ondragover = (e) => {
-  e.preventDefault();
-  drop.classList.add("over");
-};
-drop.ondragleave = () => drop.classList.remove("over");
-drop.ondrop = (e) => {
-  e.preventDefault();
-  drop.classList.remove("over");
-  pick(e.dataTransfer.files[0]);
-};
+$("manualPhoto").onchange = (e) => pick(e.target.files[0]);
 
 const lines = (s) =>
   s
@@ -482,9 +470,6 @@ $("importBtn").onclick = async () => {
     fillForm(r);
     if (!photoFile && !editing) {
       photo = null;
-      drop.style.backgroundImage = "";
-      drop.classList.remove("has");
-      drop.querySelector("span").textContent = "📷 Upload a photo";
     }
     setRecipePreview(r.image, u);
     const generation = photoGeneration;
@@ -514,9 +499,6 @@ async function setImage(src, base) {
     const image = await shrink(await fetchVia(new URL(src, base).href, "blob"));
     if (generation !== photoGeneration || photo) return;
     photo = image;
-    drop.style.backgroundImage = `url(${photo})`;
-    drop.classList.add("has");
-    drop.querySelector("span").textContent = "Change photo";
     updateRecipePreview();
   } catch (error) {
     console.warn("Could not copy the recipe image; keeping its link.", error);
@@ -644,9 +626,6 @@ async function findRecipeByName(rawQuery) {
 async function applyCandidate(recipe) {
   if (!photoFile && !editing) {
     photo = null;
-    drop.style.backgroundImage = "";
-    drop.classList.remove("has");
-    drop.querySelector("span").textContent = "📷 Upload a photo";
   }
   fillForm({ title: recipe.name, ing: recipe.ingredients, steps: recipe.instructions });
   setRecipePreview(recipe.image, recipe.base || location.href);
@@ -904,7 +883,7 @@ function setFormOpen(open) {
 }
 function setCreateMode(mode) {
   createMode = mode;
-  const inlineMode = mode === "search" || mode === "import" || mode === "photo";
+  const inlineMode = mode === "search" || mode === "import";
   $("createOptions").hidden = !!mode && !inlineMode;
   $("form").hidden = !mode;
   $("searchAction").hidden = true;
@@ -917,11 +896,9 @@ function setCreateMode(mode) {
   $("backCreateOptions").hidden = mode === "edit";
 
   $("createOptions").querySelector(".create-choice--search").hidden =
-    mode === "import" || mode === "photo";
+    mode === "import";
   $("createOptions").querySelector(".create-choice--import").hidden =
-    mode === "search" || mode === "photo";
-  $("createOptions").querySelector(".create-choice--photo").hidden =
-    mode === "search" || mode === "import";
+    mode === "search";
   document.querySelectorAll("#createOptions [data-create-mode]").forEach((el) => {
     el.hidden = !!mode;
   });
@@ -929,7 +906,6 @@ function setCreateMode(mode) {
   const titles = {
     search: "Find a recipe by food name",
     import: "Import a recipe from a link",
-    photo: "Upload a recipe photo",
     manual: "Create a recipe manually",
     edit: "Edit recipe",
   };
@@ -972,15 +948,13 @@ function resetForm() {
   photoGeneration++;
   manualPhotoPending++;
   $("saveBtn").disabled = false;
+  $("scanBtn").disabled = false;
   editing = null;
   $("form").reset();
   setCreateMode(null);
   setFormOpen(false);
   photo = null;
   recipePreviewUrl = null;
-  drop.style.backgroundImage = "";
-  drop.classList.remove("has");
-  drop.querySelector("span").textContent = "📷 Upload a photo";
   photoFile = null;
   updateRecipePreview();
   $("scanBtn").hidden = true;
@@ -1037,9 +1011,6 @@ $("list").addEventListener("click", (e) => {
     $("title").value = r.title;
     $("ing").value = r.ing.join("\n");
     $("steps").value = r.steps.join("\n");
-    drop.style.backgroundImage = photo ? `url(${photo})` : "";
-    drop.classList.toggle("has", !!photo);
-    drop.querySelector("span").textContent = photo ? "Change photo" : "📷 Upload a photo";
     $("saveBtn").textContent = "Update recipe";
     $("cancelEdit").hidden = false;
     window.scrollTo({ top: 0, behavior: "smooth" });
