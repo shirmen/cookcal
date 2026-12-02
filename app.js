@@ -1395,6 +1395,7 @@ if (REMOTE) {
   authApi.onAuthStateChanged(auth, (user) => {
     signedInUser = user;
     document.documentElement.dataset.auth = user ? "in" : "out";
+    $("count").hidden = !user;
     $("authForm").hidden = !!user;
     $("accountAuth").hidden = !!user;
     $("signOut").hidden = !user;
