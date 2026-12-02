@@ -2,26 +2,34 @@ const KEY = "recipe-box-v1";
 const $ = (id) => document.getElementById(id);
 const PKEY = "recipe-box-plan-v1";
 const CFG = window.COOKCAL_FIREBASE;
-const REMOTE = !!(CFG && CFG.apiKey && !/^YOUR/.test(CFG.apiKey));
+let REMOTE = !!(CFG && CFG.apiKey && !/^YOUR/.test(CFG.apiKey));
 if (REMOTE) document.documentElement.dataset.auth = "out";
 let db,
   fs,
   auth,
   authApi,
+  firebaseLoadError = null,
   signedInUser = null,
   createAfterSignIn = false;
 if (REMOTE) {
-  const V = "https://www.gstatic.com/firebasejs/10.12.2/";
-  const [app, f, a] = await Promise.all([
-    import(V + "firebase-app.js"),
-    import(V + "firebase-firestore.js"),
-    import(V + "firebase-auth.js"),
-  ]);
-  const inst = app.initializeApp(CFG);
-  db = f.getFirestore(inst);
-  fs = f;
-  auth = a.getAuth(inst);
-  authApi = a;
+  try {
+    const V = "https://www.gstatic.com/firebasejs/10.12.2/";
+    const [app, f, a] = await Promise.all([
+      import(V + "firebase-app.js"),
+      import(V + "firebase-firestore.js"),
+      import(V + "firebase-auth.js"),
+    ]);
+    const inst = app.initializeApp(CFG);
+    db = f.getFirestore(inst);
+    fs = f;
+    auth = a.getAuth(inst);
+    authApi = a;
+  } catch (error) {
+    console.error("Firebase could not load; using local-only mode.", error);
+    firebaseLoadError = error;
+    REMOTE = false;
+    document.documentElement.removeAttribute("data-auth");
+  }
 }
 const fail = (e) => {
   console.error(e);
@@ -336,40 +344,55 @@ function cleanUrl(u) {
 }
 // Try every proxy until one returns a page that actually contains recipe data (some return bot-check pages).
 async function fetchRecipe(url) {
-  let reached = false;
-  for (const p of PROXIES) {
-    try {
-      const r = await timedFetch(p.u(url));
-      if (!r.ok) continue;
-      const html = p.json ? (await r.json()).contents || "" : await r.text();
-      if (!html) continue;
-      reached = true;
-      const rec = recipeFromHtml(html);
-      if (rec && (rec.ing.length || rec.steps.length)) return rec;
-    } catch {}
-  }
-  // Last resort: a reader service that returns the page as plain text, parsed by headings.
+  if (!CFG?.projectId) throw new Error("Recipe link import is not configured.");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 25000);
   try {
-    const r = await timedFetch("https://r.jina.ai/" + url, 5000);
-    if (r.ok) {
-      const t = await r.text(),
-        rec = parseRecipeText(
-          t
-            .replace(/^(?:Title|URL Source|Markdown Content):.*$/gm, "")
-            .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-            .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-            .replace(/[*_`]/g, ""),
-        );
-      const t0 = (t.match(/^Title:\s*(.+)$/m) || [])[1];
-      if (t0 && !rec.title) rec.title = clean(t0);
-      if (rec.ing.length && rec.steps.length) {
-        rec.fromText = true;
-        return rec;
-      }
-      reached = true;
+    const response = await fetch(
+      `https://us-central1-${CFG.projectId}.cloudfunctions.net/recipeApi/api/extract`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+        signal: controller.signal,
+      },
+    );
+    let payload;
+    try {
+      payload = await response.json();
+    } catch {
+      throw new Error("The recipe import service returned an invalid response.");
     }
-  } catch {}
-  return reached ? null : undefined;
+    if (!response.ok) {
+      throw new Error(payload?.error?.message || `Recipe import failed (HTTP ${response.status}).`);
+    }
+
+    const recipe = payload?.recipe;
+    if (!recipe || typeof recipe !== "object") {
+      throw new Error("The recipe import service returned no recipe.");
+    }
+    const imported = {
+      title: typeof recipe.name === "string" ? recipe.name : "",
+      ing: Array.isArray(recipe.ingredients)
+        ? recipe.ingredients.filter((item) => typeof item === "string")
+        : [],
+      steps: Array.isArray(recipe.instructions)
+        ? recipe.instructions.filter((item) => typeof item === "string")
+        : [],
+      image: typeof recipe.image === "string" ? recipe.image : null,
+    };
+    if (!imported.title || (!imported.ing.length && !imported.steps.length)) {
+      return null;
+    }
+    return imported;
+  } catch (error) {
+    if (error.name === "AbortError") {
+      throw new Error("The recipe import service timed out. Please try again.");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 $("importBtn").onclick = async () => {
   if (createMode !== "import") setCreateMode("import");
@@ -387,12 +410,6 @@ $("importBtn").onclick = async () => {
   busy("Importing recipe…");
   try {
     const r = await fetchRecipe(u);
-    if (r === undefined) {
-      status(
-        "Could not reach that page — the site may block imports. Try copying the recipe text instead.",
-      );
-      return;
-    }
     if (!r) {
       status("No recipe data found on that page. Try copying the text instead.");
       return;
@@ -1400,7 +1417,12 @@ if (REMOTE) {
   $("authForm").hidden = true;
   $("authToggle").hidden = true;
   $("resetPassword").hidden = true;
-  authMessage("Accounts are unavailable in local mode.");
+  authMessage(
+    firebaseLoadError
+      ? "Firebase could not load. CookCal is in local-only mode; changes will not sync."
+      : "Accounts are unavailable in local mode.",
+    !!firebaseLoadError,
+  );
 }
 
 /* Weekly grocery list (Monday–Sunday) */
