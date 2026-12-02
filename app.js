@@ -149,6 +149,7 @@ let photoFile = null;
 let manualPhotoPending = 0;
 async function pick(f) {
   if (!f || !f.type.startsWith("image/")) return;
+  showRecipeError("");
   const generation = ++photoGeneration;
   const pending = ++manualPhotoPending;
   $("saveBtn").disabled = true;
@@ -159,7 +160,7 @@ async function pick(f) {
   } catch (error) {
     if (generation === photoGeneration) {
       console.error("Could not process the uploaded image.", error);
-      status("Could not read the image. Please try another photo.");
+      showRecipeError("Could not read the image. Please try another photo.");
     }
     return;
   } finally {
@@ -182,8 +183,9 @@ const lines = (s) =>
     .map((x) => x.trim())
     .filter(Boolean);
 
-const status = (m) => {
-  $("status").textContent = m || "";
+const showRecipeError = (message) => {
+  $("recipeError").textContent = message;
+  $("recipeError").hidden = !message;
 };
 // Full-screen blocking overlay for long operations; pass nothing to dismiss.
 const busy = (m) => {
@@ -449,11 +451,12 @@ async function fetchRecipe(url) {
 $("importBtn").onclick = async () => {
   let u = $("url").value.trim();
   if (!u) return;
+  showRecipeError("");
   if (!/^https?:\/\//i.test(u)) u = "https://" + u;
   try {
     u = cleanUrl(u);
   } catch {
-    status("That does not look like a valid link.");
+    showRecipeError("That does not look like a valid link.");
     return;
   }
   const b = $("importBtn");
@@ -465,7 +468,7 @@ $("importBtn").onclick = async () => {
     busy("");
     fetching = false;
     if (!r) {
-      status("No recipe data found on that page. Try copying the text instead.");
+      showRecipeError("No recipe data found on that page. Try copying the text instead.");
       return;
     }
     fillForm(r, true);
@@ -473,15 +476,9 @@ $("importBtn").onclick = async () => {
     const generation = photoGeneration;
     await setImage(r.image, u);
     if (generation !== photoGeneration) return;
-    status(
-      (r.fromReader
-        ? "Imported using a page reader — please double-check the ingredients and steps."
-        : "Imported — review and save.") +
-        (recipePreviewUrl && !photo ? " Image will be saved as a link." : ""),
-    );
     $("url").value = "";
   } catch (e) {
-    status(e.message);
+    showRecipeError(e.message);
   } finally {
     b.disabled = false;
     if (fetching) busy("");
@@ -621,21 +618,14 @@ async function findRecipeByName(rawQuery) {
 async function applyCandidate(recipe) {
   fillForm({ title: recipe.name, ing: recipe.ingredients, steps: recipe.instructions }, true);
   setRecipePreview(recipe.image, recipe.base || location.href);
-  const generation = photoGeneration;
   await setImage(recipe.image, recipe.base || location.href);
-  if (generation !== photoGeneration) return;
-  status(
-    `“${recipe.name}” from ${recipe.source || "TheMealDB"} — review and save.` +
-      (recipe.fromReader ? " Please double-check the ingredients and steps." : "") +
-      (recipePreviewUrl && !photo ? " Image will be saved as a link." : ""),
-  );
 }
 $("searchBtn").onclick = async () => {
   const q = $("q").value.trim();
   if (!q) return;
   const b = $("searchBtn");
   b.disabled = true;
-  status("");
+  showRecipeError("");
   busy(`Searching for the best “${q}” recipe…`);
   let searching = true;
   try {
@@ -645,7 +635,7 @@ $("searchBtn").onclick = async () => {
     await applyCandidate(recipe);
     $("q").value = "";
   } catch (e) {
-    status(e.message);
+    showRecipeError(e.message);
   } finally {
     b.disabled = false;
     if (searching) busy("");
@@ -798,7 +788,7 @@ $("scanBtn").onclick = async () => {
   if (!src) return;
   const b = $("scanBtn");
   b.disabled = true;
-  status("");
+  showRecipeError("");
   busy("Reading image…");
   try {
     const T = await loadTesseract();
@@ -806,13 +796,12 @@ $("scanBtn").onclick = async () => {
     const data = await recognize(T, await preprocess(src));
     const r = parseRecipeText(ocrLines(data));
     if (!r.ing.length && !r.steps.length && !r.title) {
-      status("No text found in that photo.");
+      showRecipeError("No text found in that photo.");
       return;
     }
     fillForm(r);
-    status("Text read from photo — check for mistakes and save.");
   } catch (e) {
-    status(e.message || "Could not read the photo.");
+    showRecipeError(e.message || "Could not read the photo.");
   } finally {
     b.disabled = false;
     busy("");
@@ -911,7 +900,7 @@ function resetForm() {
   photoFile = null;
   updateRecipePreview();
   $("scanBtn").hidden = true;
-  status("");
+  showRecipeError("");
   $("saveBtn").textContent = "Save recipe";
   $("cancelEdit").hidden = true;
 }

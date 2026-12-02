@@ -87,7 +87,7 @@ test("photo upload saves the selected image", async () => {
     $: (id) => elements[id],
     shrink: () => new Promise((resolve) => { finishResize = resolve; }),
     updateRecipePreview() {},
-    status() {},
+    showRecipeError() {},
     console,
     Date,
   });

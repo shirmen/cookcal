@@ -90,7 +90,7 @@ test("hides the search overlay before the recipe image finishes loading", async 
   const imageStarted = new Promise((resolve) => { startImage = resolve; });
   const context = vm.createContext({
     $: (id) => elements[id],
-    status() {},
+    showRecipeError() {},
     busy: (message) => { busyMessage = message; },
     findRecipeByName: async () => ({ name: "Ramen" }),
     applyCandidate: () => {
@@ -134,4 +134,19 @@ test("recipe results replace old form fields while partial OCR preserves them", 
   assert.equal(elements.title.value, "New title");
   assert.equal(elements.ing.value, "OCR ingredient");
   assert.equal(elements.steps.value, "New step");
+});
+
+test("recipe errors are shown and can be cleared", () => {
+  const error = {};
+  const context = vm.createContext({ $: () => error });
+  const start = source.indexOf("const showRecipeError =");
+  const end = source.indexOf("// Full-screen", start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInContext(source.slice(start, end), context);
+  vm.runInContext('showRecipeError("Search failed")', context);
+  assert.equal(error.textContent, "Search failed");
+  assert.equal(error.hidden, false);
+  vm.runInContext('showRecipeError("")', context);
+  assert.equal(error.textContent, "");
+  assert.equal(error.hidden, true);
 });

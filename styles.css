@@ -252,14 +252,10 @@ button.scan:disabled {
   }
 }
 
-#status {
+#recipeError {
   font-size: 13px;
   color: var(--muted);
-  min-height: 0;
-}
-
-#status:empty {
-  display: none;
+  margin: 0;
 }
 
 button.save {
