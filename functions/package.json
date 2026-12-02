@@ -1,0 +1,17 @@
+{
+  "name": "cookcal-functions",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "firebase-functions": "^6.3.2",
+    "ipaddr.js": "^2.2.0",
+    "undici": "^6.21.3"
+  }
+}
