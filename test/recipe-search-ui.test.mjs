@@ -77,3 +77,41 @@ test("preserves other API errors without web search", async () => {
   );
   await assert.rejects(search("bad"), /Invalid query/);
 });
+
+test("hides the search overlay before the recipe image finishes loading", async () => {
+  const elements = {
+    searchBtn: {},
+    q: { value: "ramen" },
+    createOptions: {},
+    addTitle: {},
+  };
+  let busyMessage;
+  let finishImage;
+  let startImage;
+  const imagePending = new Promise((resolve) => { finishImage = resolve; });
+  const imageStarted = new Promise((resolve) => { startImage = resolve; });
+  const context = vm.createContext({
+    $: (id) => elements[id],
+    createMode: "search",
+    status() {},
+    busy: (message) => { busyMessage = message; },
+    findRecipeByName: async () => ({ name: "Ramen" }),
+    applyCandidate: () => {
+      startImage();
+      return imagePending;
+    },
+  });
+  const handlerStart = source.indexOf('$("searchBtn").onclick =');
+  const handlerEnd = source.indexOf('$("q").onkeydown', handlerStart);
+  assert.ok(handlerStart >= 0 && handlerEnd > handlerStart);
+  vm.runInContext(source.slice(handlerStart, handlerEnd), context);
+
+  const search = elements.searchBtn.onclick();
+  assert.match(busyMessage, /Searching/);
+  await imageStarted;
+  assert.equal(busyMessage, "");
+  assert.equal(elements.searchBtn.disabled, true);
+  finishImage();
+  await search;
+  assert.equal(elements.searchBtn.disabled, false);
+});

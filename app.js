@@ -663,6 +663,7 @@ $("searchBtn").onclick = async () => {
   busy(`Searching for the best “${q}” recipe…`);
   try {
     const recipe = await findRecipeByName(q);
+    busy("");
     await applyCandidate(recipe);
     $("q").value = "";
     $("createOptions").hidden = true;
