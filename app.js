@@ -1249,11 +1249,29 @@ function addMealToPlan(date, slot, id) {
   return true;
 }
 
+function changeMealInPlan(date, slot, originalId, id) {
+  if (!SLOTS.some(([key]) => key === slot) || !byId(id)) return false;
+  const previous = plan[date];
+  const index = (previous || []).findIndex(
+    (entry) => entry.slot === slot && entry.id == originalId && byId(entry.id),
+  );
+  if (index < 0) return false;
+  plan[date] = previous.map((entry, i) => (i === index ? { id, slot } : entry));
+  if (!savePlan()) {
+    plan[date] = previous;
+    return false;
+  }
+  return true;
+}
+
 function openMealPicker(date, slot) {
   const label = SLOTS.find(([key]) => key === slot)?.[1];
   if (!label) return;
   const dialog = $("mealPicker");
   const select = $("mealPickerRecipe");
+  const planned = (plan[date] || []).find((entry) => entry.slot === slot && byId(entry.id));
+  $("mealPickerTitle").textContent = planned ? "Change recipe" : "Add a recipe";
+  $("mealPickerAdd").textContent = planned ? "Change" : "Add";
   $("mealPickerContext").textContent =
     `${label} — ${fromYmd(date).toLocaleDateString(undefined, {
       weekday: "long", month: "long", day: "numeric", year: "numeric",
@@ -1269,11 +1287,13 @@ function openMealPicker(date, slot) {
     option.textContent = recipe.title;
     select.appendChild(option);
   });
+  if (planned) select.value = planned.id;
   select.disabled = !recipes.length;
   $("mealPickerAdd").disabled = !recipes.length;
   $("mealPickerStatus").hidden = true;
   dialog.dataset.date = date;
   dialog.dataset.slot = slot;
+  dialog.dataset.originalId = planned ? planned.id : "";
   dialog.showModal();
   if (recipes.length) select.focus();
   else $("mealPickerCancel").focus();
@@ -1282,7 +1302,7 @@ function openMealPicker(date, slot) {
 $("week").addEventListener("click", (e) => {
   const b = e.target.closest("[data-date]");
   if (!b) return;
-  const slot = b.classList.contains("week-empty") ? b.dataset.slot : null;
+  const slot = b.classList.contains("week-cell") ? b.dataset.slot : null;
   sel = b.dataset.date;
   renderCal();
   if (slot) openMealPicker(sel, slot);
@@ -1297,13 +1317,20 @@ $("mealPicker").addEventListener("close", () => {
 $("mealPickerForm").addEventListener("submit", (e) => {
   e.preventDefault();
   const dialog = $("mealPicker");
-  if (!addMealToPlan(dialog.dataset.date, dialog.dataset.slot, $("mealPickerRecipe").value)) {
-    $("mealPickerStatus").textContent = "Could not add that recipe. The slot may no longer be empty.";
+  const { date, slot, originalId } = dialog.dataset;
+  const id = $("mealPickerRecipe").value;
+  const saved = originalId
+    ? changeMealInPlan(date, slot, originalId, id)
+    : addMealToPlan(date, slot, id);
+  if (!saved) {
+    $("mealPickerStatus").textContent = originalId
+      ? "Could not change that recipe. The slot may have changed."
+      : "Could not add that recipe. The slot may no longer be empty.";
     $("mealPickerStatus").hidden = false;
     return;
   }
-  dialog.close();
   renderCal();
+  dialog.close();
 });
 $("prev").onclick = () => {
   shiftSel(-1);

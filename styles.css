@@ -191,6 +191,24 @@ button.scan {
     transform 0.1s;
 }
 
+.imp button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.imp button svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 button.scan {
   padding: 11px 16px;
 }
@@ -666,7 +684,7 @@ html[data-auth="out"] .editonly {
   min-height: 116px;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: left;
   justify-content: center;
   gap: 8px;
   padding: 12px;
@@ -677,7 +695,7 @@ html[data-auth="out"] .editonly {
   font: inherit;
   font-size: 14px;
   font-weight: 600;
-  text-align: center;
+  text-align: left;
   cursor: pointer;
 }
 
@@ -723,26 +741,6 @@ html[data-auth="out"] .editonly {
 .create-choice:hover {
   background: var(--fill);
   border-color: var(--muted);
-}
-
-.create-icon {
-  color: var(--accent);
-  display: grid;
-  width: 48px;
-  height: 48px;
-  place-items: center;
-  font-size: 40px;
-  line-height: 1;
-}
-
-.create-icon svg {
-  width: 36px;
-  height: 36px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 #manualFields,
@@ -930,6 +928,7 @@ html[data-auth="out"] .editonly {
 
 .week-title {
   display: block;
+  max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;

@@ -32,29 +32,21 @@
         <h2 class="page-title" id="addTitle">Create a recipe</h2>
         <div class="create-options" id="createOptions">
           <div class="create-choice create-choice--search">
-            <span class="create-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <circle cx="10.8" cy="10.8" r="7.3" />
-                <path d="m16.2 16.2 4.3 4.3" />
-              </svg>
-            </span>
             <span>Find a recipe by food name</span>
             <div class="imp">
               <input type="text" id="q" placeholder="e.g. salmon" aria-label="Food name" /><button
                 type="button"
                 id="searchBtn"
               >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="10.8" cy="10.8" r="7.3" />
+                  <path d="m16.2 16.2 4.3 4.3" />
+                </svg>
                 Search
               </button>
             </div>
           </div>
           <div class="create-choice create-choice--import">
-            <span class="create-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path d="M10 13a5 5 0 0 0 7.07 0l3-3A5 5 0 0 0 13 2.93l-1.72 1.71" />
-                <path d="M14 11a5 5 0 0 0-7.07 0l-3 3A5 5 0 0 0 11 21.07l1.71-1.71" />
-              </svg>
-            </span>
             <span>Import a recipe from a link</span>
             <div class="imp">
               <input
@@ -63,7 +55,13 @@
                 inputmode="url"
                 placeholder="Paste a recipe link"
                 aria-label="Recipe URL"
-              /><button type="button" id="importBtn">Import</button>
+              /><button type="button" id="importBtn">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M10 13a5 5 0 0 0 7.07 0l3-3A5 5 0 0 0 13 2.93l-1.72 1.71" />
+                  <path d="M14 11a5 5 0 0 0-7.07 0l-3 3A5 5 0 0 0 11 21.07l1.71-1.71" />
+                </svg>
+                Import
+              </button>
             </div>
           </div>
         </div>
