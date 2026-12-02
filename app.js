@@ -1112,7 +1112,10 @@ function savePlan() {
   }
   try {
     localStorage.setItem(PKEY, JSON.stringify(plan));
-  } catch {}
+  } catch (error) {
+    fail(error);
+    return false;
+  }
   return true;
 }
 let sel = ymd(today),
@@ -1175,6 +1178,7 @@ function buildMealTable(days, label) {
       const button = document.createElement("button");
       button.className = "week-cell" + (key === sel ? " sel" : "");
       button.dataset.date = key;
+      button.dataset.slot = slot;
       const planned = (plan[key] || []).find((entry) => entry.slot === slot && byId(entry.id));
       if (planned) {
         const recipe = byId(planned.id);
@@ -1307,10 +1311,74 @@ function renderDay() {
     list.appendChild(sec);
   });
 }
+function addMealToPlan(date, slot, id) {
+  if (!SLOTS.some(([key]) => key === slot) || !byId(id)) return false;
+  const previous = plan[date];
+  if ((previous || []).some((entry) => entry.slot === slot && byId(entry.id))) return false;
+  plan[date] = (previous || []).filter((entry) => entry.slot !== slot);
+  plan[date].push({ id, slot });
+  if (!savePlan()) {
+    if (previous) plan[date] = previous;
+    else delete plan[date];
+    return false;
+  }
+  return true;
+}
+
+function openMealPicker(date, slot) {
+  const label = SLOTS.find(([key]) => key === slot)?.[1];
+  if (!label) return;
+  const dialog = $("mealPicker");
+  const select = $("mealPickerRecipe");
+  $("mealPickerContext").textContent =
+    `${label} — ${fromYmd(date).toLocaleDateString(undefined, {
+      weekday: "long", month: "long", day: "numeric", year: "numeric",
+    })}`;
+  select.replaceChildren();
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = recipes.length ? "Choose a saved recipe…" : "No saved recipes yet.";
+  select.appendChild(placeholder);
+  recipes.forEach((recipe) => {
+    const option = document.createElement("option");
+    option.value = recipe.id;
+    option.textContent = recipe.title;
+    select.appendChild(option);
+  });
+  select.disabled = !recipes.length;
+  $("mealPickerAdd").disabled = !recipes.length;
+  $("mealPickerStatus").hidden = true;
+  dialog.dataset.date = date;
+  dialog.dataset.slot = slot;
+  dialog.showModal();
+  if (recipes.length) select.focus();
+  else $("mealPickerCancel").focus();
+}
+
 $("week").addEventListener("click", (e) => {
   const b = e.target.closest("[data-date]");
   if (!b) return;
+  const slot = b.classList.contains("week-empty") ? b.dataset.slot : null;
   sel = b.dataset.date;
+  renderCal();
+  if (slot) openMealPicker(sel, slot);
+});
+$("mealPickerCancel").onclick = () => $("mealPicker").close();
+$("mealPicker").addEventListener("close", () => {
+  const { date, slot } = $("mealPicker").dataset;
+  [...$("week").querySelectorAll(".week-cell")].find(
+    (button) => button.dataset.date === date && button.dataset.slot === slot,
+  )?.focus();
+});
+$("mealPickerForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const dialog = $("mealPicker");
+  if (!addMealToPlan(dialog.dataset.date, dialog.dataset.slot, $("mealPickerRecipe").value)) {
+    $("mealPickerStatus").textContent = "Could not add that recipe. The slot may no longer be empty.";
+    $("mealPickerStatus").hidden = false;
+    return;
+  }
+  dialog.close();
   renderCal();
 });
 $("prev").onclick = () => {
@@ -1333,13 +1401,10 @@ $("calMode").addEventListener("click", (e) => {
 $("meals").addEventListener("change", (e) => {
   const sl = e.target.closest("select.add");
   if (!sl || !sl.value) return;
-  const dayPlan = plan[sel] || [];
-  if (dayPlan.some((entry) => entry.slot === sl.dataset.slot)) {
+  if (!addMealToPlan(sel, sl.dataset.slot, sl.value)) {
     sl.value = "";
     return;
   }
-  (plan[sel] = dayPlan).push({ id: sl.value, slot: sl.dataset.slot });
-  savePlan();
   renderCal();
 });
 $("meals").addEventListener("click", (e) => {

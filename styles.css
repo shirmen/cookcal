@@ -371,6 +371,16 @@ dialog.confirm button.danger {
   color: #fff;
 }
 
+#mealPicker label {
+  display: block;
+  margin-bottom: 6px;
+  text-align: left;
+}
+
+#mealPicker select {
+  margin-bottom: 16px;
+}
+
 button.save:hover {
   opacity: 0.9;
 }
@@ -709,14 +719,6 @@ html[data-auth="out"] .editonly {
   font-weight: 600;
   text-align: center;
   cursor: pointer;
-}
-
-.create-divider {
-  grid-column: 1 / -1;
-  width: 100%;
-  margin: 0;
-  border: 0;
-  border-top: 1px solid var(--line);
 }
 
 .create-choice[data-create-mode="manual"] {
