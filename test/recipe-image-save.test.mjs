@@ -17,16 +17,8 @@ function createHarness(fetchVia) {
     ing: { value: "Carrot" },
     steps: { value: "Cook" },
   };
-  const drop = {
-    style: {},
-    classList: { add() {} },
-    querySelector() {
-      return {};
-    },
-  };
   const context = vm.createContext({
     $: (id) => elements[id],
-    drop,
     fetchVia,
     shrink: async () => "data:image/jpeg;base64,copied",
     updateRecipePreview() {},
@@ -83,7 +75,6 @@ test("saves the copied image when it is available", async () => {
 test("manual photo upload preserves the form mode and saves the selected image", async () => {
   let finishResize;
   const elements = {
-    file: {},
     manualPhoto: {},
     saveBtn: {},
     scanBtn: {},
@@ -92,12 +83,6 @@ test("manual photo upload preserves the form mode and saves the selected image",
     ing: { value: "Carrot" },
     steps: { value: "Cook" },
   };
-  const drop = {
-    style: {},
-    classList: { add() {}, remove() {} },
-    querySelector: () => ({}),
-  };
-  elements.drop = drop;
   const context = vm.createContext({
     $: (id) => elements[id],
     shrink: () => new Promise((resolve) => { finishResize = resolve; }),
@@ -112,7 +97,6 @@ test("manual photo upload preserves the form mode and saves the selected image",
   vm.runInContext(
     `let photo = null, recipePreviewUrl = null, photoGeneration = 0;
      let createMode = "manual", recipes = [], editing = null, saved;
-     function setCreateMode(mode) { createMode = mode; }
      function save() { saved = recipes; return true; }
      function resetForm() {}
      function render() {}
@@ -127,6 +111,7 @@ test("manual photo upload preserves the form mode and saves the selected image",
   finishResize("data:image/jpeg;base64,manual");
   await upload;
   assert.equal(elements.saveBtn.disabled, false);
+  assert.equal(elements.scanBtn.hidden, false);
   assert.equal(vm.runInContext("createMode", context), "manual");
   elements.form.onsubmit({ preventDefault() {} });
   assert.equal(vm.runInContext("saved[0].photo", context), "data:image/jpeg;base64,manual");
