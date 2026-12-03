@@ -172,6 +172,76 @@
             </div>
           </form>
         </div>
+        <div class="profile-dashboard" id="profileDashboard" hidden>
+          <div class="profile-hero">
+            <div class="profile-avatar" id="profileAvatar" aria-label="User avatar">
+              <img id="profileAvatarImage" alt="" hidden />
+              <span id="profileAvatarInitials">?</span>
+            </div>
+            <div class="profile-identity">
+              <h2 id="profileHeading">Your profile</h2>
+              <p id="profileEmailSummary"></p>
+            </div>
+          </div>
+
+          <section class="profile-section" aria-labelledby="accountDetailsTitle">
+            <h3 id="accountDetailsTitle">Account details</h3>
+            <div id="accountDetailsSummary">
+              <div class="profile-facts">
+                <div><span>Display name</span><strong id="profileDisplayName"></strong></div>
+                <div><span>Email</span><strong id="profileEmail"></strong></div>
+                <div><span>Member since</span><strong id="profileCreated"></strong></div>
+              </div>
+              <button type="button" class="sec account-update" id="updateAccountDetails">Update</button>
+            </div>
+            <div id="accountDetailsForm" class="account-details-form" hidden>
+              <label class="f">Display name<input id="profileName" type="text" autocomplete="name" maxlength="80" placeholder="Your name" /></label>
+              <label class="f">Avatar photo URL<input id="profilePhotoUrl" type="url" inputmode="url" placeholder="https://…" /></label>
+              <div class="account-update-actions">
+                <button type="button" class="save" id="saveAccountDetails">Save changes</button>
+                <button type="button" class="sec" id="cancelAccountDetails">Cancel</button>
+              </div>
+            </div>
+            <p class="profile-status" id="accountDetailsStatus" role="status" hidden></p>
+          </section>
+
+          <section class="profile-section" id="householdSection" aria-labelledby="householdTitle">
+            <h3 id="householdTitle">Household sharing</h3>
+            <p class="muted">Share one editable meal plan and grocery list with people in your household.</p>
+            <div id="householdSetup" class="household-actions">
+              <button type="button" class="save" id="createHousehold">Create a household</button>
+              <label class="f">Join with an invite code or link
+                <input type="text" id="householdCode" autocomplete="off" placeholder="Paste a household invite" />
+              </label>
+              <button type="button" class="sec" id="joinHousehold">Join household</button>
+            </div>
+            <div id="householdMember" class="household-member" hidden>
+              <p class="muted" id="householdMemberSummary"></p>
+              <label class="f">Invite code
+                <input type="text" id="householdInviteCode" readonly />
+              </label>
+              <div class="household-buttons">
+                <button type="button" class="save" id="copyHouseholdInvite">Copy invite link</button>
+                <button type="button" class="sec" id="leaveHousehold">Leave household</button>
+              </div>
+            </div>
+            <p class="profile-status" id="householdStatus" role="status" hidden></p>
+          </section>
+
+          <section class="profile-section" aria-labelledby="appSettingsTitle">
+            <h3 id="appSettingsTitle">App settings</h3>
+            <label class="f">Appearance
+              <select id="themePreference">
+                <option value="system">Use device setting</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
+            </label>
+            <label class="preference-toggle"><input type="checkbox" id="reducedMotion" />Reduce animations</label>
+            <button type="button" class="save" id="saveAppSettings">Save settings</button>
+            <p class="profile-status" id="appSettingsStatus" role="status" hidden></p>
+          </section>
+        </div>
       </section>
     </main>
     <nav class="tabs" aria-label="Main navigation">

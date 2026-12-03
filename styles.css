@@ -25,6 +25,37 @@
   }
 }
 
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #fafafa;
+  --card: #fff;
+  --text: #262626;
+  --muted: #737373;
+  --line: #dbdbdb;
+  --fill: #efefef;
+  --danger: #ed4956;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #000;
+  --card: #000;
+  --text: #fafafa;
+  --muted: #a8a8a8;
+  --line: #363636;
+  --fill: #262626;
+  --danger: #ff3040;
+}
+
+html[data-reduced-motion="true"] *,
+html[data-reduced-motion="true"] *::before,
+html[data-reduced-motion="true"] *::after {
+  scroll-behavior: auto !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -191,6 +222,7 @@ input[type="file"]:focus-visible {
 input[type="text"],
 input[type="email"],
 input[type="password"],
+input[type="url"],
 textarea,
 select {
   width: 100%;
@@ -841,6 +873,179 @@ html[data-auth="out"] .editonly:not(.sample-edit) {
 .account-auth {
   display: grid;
   gap: 12px;
+}
+
+.profile-dashboard {
+  display: grid;
+  gap: 14px;
+}
+
+.profile-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 2px 12px;
+}
+
+.profile-avatar {
+  width: 68px;
+  height: 68px;
+  flex: 0 0 68px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 2px solid var(--card);
+  border-radius: 50%;
+  background: var(--grad);
+  color: #fff;
+  font-size: 24px;
+  font-weight: 700;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.profile-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profile-identity {
+  min-width: 0;
+}
+
+.profile-identity h2,
+.profile-identity p {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-identity h2 {
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.profile-identity p {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.profile-section {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.profile-section h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.profile-section > .muted {
+  margin: -6px 0 0;
+  font-size: 13px;
+}
+
+.profile-facts {
+  display: grid;
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--line);
+}
+
+.profile-facts > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  background: var(--fill);
+}
+
+.profile-facts span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.profile-facts strong {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 550;
+}
+
+#accountDetailsSummary,
+.account-details-form {
+  display: grid;
+  gap: 12px;
+}
+
+.account-update-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.preference-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.preference-grid label,
+.preference-toggle {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.preference-grid input,
+.preference-toggle input {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.profile-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.profile-status.error {
+  color: var(--danger);
+}
+
+.household-actions,
+.household-member {
+  display: grid;
+  gap: 12px;
+}
+
+.household-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.household-buttons button {
+  min-width: 0;
+  padding-inline: 8px;
+  font-size: 13px;
 }
 
 .page-title {

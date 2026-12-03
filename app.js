@@ -9,6 +9,13 @@ const SAMPLE_CACHE_KEY = "cookcal-sample-recipes-v1";
 const $ = (id) => document.getElementById(id);
 const PKEY = "recipe-box-plan-v1";
 const CFG = window.COOKCAL_FIREBASE;
+try {
+  const savedTheme = localStorage.getItem("cookcal-theme");
+  if (["light", "dark"].includes(savedTheme)) document.documentElement.dataset.theme = savedTheme;
+  if (localStorage.getItem("cookcal-reduced-motion") === "true") {
+    document.documentElement.dataset.reducedMotion = "true";
+  }
+} catch {}
 let REMOTE = !!(CFG && CFG.apiKey && !/^YOUR/.test(CFG.apiKey));
 if (REMOTE) document.documentElement.dataset.auth = "out";
 let db,
@@ -19,6 +26,11 @@ let db,
   signedInUser = null,
   createAfterSignIn = false,
   returnToRecipesAfterSignIn = false,
+  profileLoadSequence = 0,
+  planWatchSequence = 0,
+  householdId = null,
+  householdMemberCount = 1,
+  householdOwner = false,
   stopWatchingPlan = null,
   userPlanLoaded = !REMOTE;
 if (REMOTE) {
@@ -1219,9 +1231,14 @@ function savePlan() {
       return false;
     }
     if (!userPlanLoaded) return false;
+    const ref = householdId
+      ? fs.doc(db, "households", householdId)
+      : fs.doc(db, "users", signedInUser.uid, "mealPlans", "current");
+    const planField = householdId ? "plan" : "json";
     fs.setDoc(
-      fs.doc(db, "users", signedInUser.uid, "mealPlans", "current"),
-      { json: JSON.stringify(plan) },
+      ref,
+      { [planField]: JSON.stringify(plan) },
+      { merge: true },
     ).catch(fail);
     return true;
   }
@@ -1232,6 +1249,57 @@ function savePlan() {
     return false;
   }
   return true;
+}
+function watchMealPlan(user, sharedHouseholdId = null) {
+  if (stopWatchingPlan) stopWatchingPlan();
+  stopWatchingPlan = null;
+  const sequence = ++planWatchSequence;
+  userPlanLoaded = false;
+  document.documentElement.dataset.planLoading = "true";
+  const uid = user.uid;
+  const ref = sharedHouseholdId
+    ? fs.doc(db, "households", sharedHouseholdId)
+    : fs.doc(db, "users", uid, "mealPlans", "current");
+  stopWatchingPlan = fs.onSnapshot(
+    ref,
+    (snapshot) => {
+      if (sequence !== planWatchSequence || signedInUser?.uid !== uid) return;
+      if (sharedHouseholdId) {
+        const data = snapshot.exists() ? snapshot.data() : null;
+        const members = Array.isArray(data?.memberUids) ? data.memberUids : [];
+        if (!data || !members.includes(uid)) {
+          householdId = null;
+          householdMemberCount = 1;
+          householdOwner = false;
+          renderHouseholdSharing();
+          fs.updateDoc(fs.doc(db, "users", uid, "profile", "settings"), {
+            householdId: fs.deleteField(),
+          }).catch(() => {});
+          watchMealPlan(signedInUser);
+          return;
+        }
+        householdMemberCount = members.length;
+        householdOwner = data.ownerUid === uid;
+        renderHouseholdSharing(data);
+      }
+      try {
+        const data = snapshot.exists() ? snapshot.data() : {};
+        const savedPlan = sharedHouseholdId ? data.plan : data.json;
+        plan = normPlan(savedPlan ? JSON.parse(savedPlan) : {});
+      } catch {
+        plan = {};
+      }
+      userPlanLoaded = true;
+      delete document.documentElement.dataset.planLoading;
+      refresh();
+    },
+    (error) => {
+      if (sequence !== planWatchSequence || signedInUser?.uid !== uid) return;
+      userPlanLoaded = true;
+      delete document.documentElement.dataset.planLoading;
+      fail(error);
+    },
+  );
 }
 let sel = ymd(today),
   calMode = localStorage.getItem("cookcal-calview");
@@ -1661,6 +1729,332 @@ function setAuthMode(mode) {
   $("authPassword").autocomplete = mode === "signup" ? "new-password" : "current-password";
   $("resetPassword").hidden = mode === "signup";
 }
+function showProfileStatus(id, message, isError = false) {
+  const status = $(id);
+  status.textContent = message;
+  status.hidden = !message;
+  status.classList.toggle("error", isError);
+}
+function renderProfileIdentity(user) {
+  const name = user.displayName?.trim() || "";
+  const email = user.email || "";
+  const initials = name
+    ? name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()
+    : email[0]?.toUpperCase() || "?";
+  $("profileHeading").textContent = name || "Your profile";
+  $("profileEmailSummary").textContent = email;
+  $("profileDisplayName").textContent = name || "Not set";
+  $("profileEmail").textContent = email || "Not available";
+  $("profileCreated").textContent = user.metadata?.creationTime
+    ? new Date(user.metadata.creationTime).toLocaleDateString(undefined, { year: "numeric", month: "long" })
+    : "—";
+  $("profileAvatarInitials").textContent = initials;
+  const image = $("profileAvatarImage");
+  if (user.photoURL) {
+    image.src = user.photoURL;
+    image.hidden = false;
+    image.onerror = () => {
+      image.hidden = true;
+    };
+  } else {
+    image.removeAttribute("src");
+    image.hidden = true;
+  }
+  $("profileName").value = name;
+  $("profileName").dataset.saved = name;
+  $("profilePhotoUrl").value = user.photoURL || "";
+  $("profilePhotoUrl").dataset.saved = user.photoURL || "";
+}
+function applyAppearance(theme, reduceMotion) {
+  if (theme === "system") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.reducedMotion = String(!!reduceMotion);
+  try {
+    localStorage.setItem("cookcal-theme", theme);
+    localStorage.setItem("cookcal-reduced-motion", String(!!reduceMotion));
+  } catch {}
+}
+function setProfilePreferences(profile = {}) {
+  let localTheme = "system";
+  let localMotion = false;
+  try {
+    const storedTheme = localStorage.getItem("cookcal-theme");
+    if (["system", "light", "dark"].includes(storedTheme)) localTheme = storedTheme;
+    localMotion = localStorage.getItem("cookcal-reduced-motion") === "true";
+  } catch {}
+  const theme = ["system", "light", "dark"].includes(profile.theme) ? profile.theme : localTheme;
+  const reduceMotion = typeof profile.reduceMotion === "boolean" ? profile.reduceMotion : localMotion;
+  $("themePreference").value = theme;
+  $("reducedMotion").checked = reduceMotion;
+  applyAppearance(theme, reduceMotion);
+}
+function renderHouseholdSharing(data = null) {
+  const isMember = !!householdId;
+  $("householdSetup").hidden = isMember;
+  $("householdMember").hidden = !isMember;
+  if (!isMember) return;
+  $("householdMemberSummary").textContent =
+    `${householdOwner ? "You own" : "You’re part of"} this shared household. ` +
+    `${householdMemberCount} member${householdMemberCount === 1 ? "" : "s"} share the meal plan and grocery list.`;
+  $("householdInviteCode").value = householdId;
+  $("leaveHousehold").textContent = householdOwner ? "End household" : "Leave household";
+}
+function householdInviteCode(value) {
+  const text = String(value || "").trim();
+  const match = text.match(/(?:join-household=)?([a-f\d]{32})(?:$|[?#])/i);
+  return match ? match[1].toLowerCase() : "";
+}
+function clearHouseholdInviteHash() {
+  if (!location.hash.startsWith("#join-household=")) return;
+  history.replaceState(null, "", location.pathname + location.search);
+}
+async function attachHousehold(user, requestedHouseholdId, sequence) {
+  if (!requestedHouseholdId) {
+    householdId = null;
+    householdMemberCount = 1;
+    householdOwner = false;
+    renderHouseholdSharing();
+    watchMealPlan(user);
+    return;
+  }
+  try {
+    const snapshot = await fs.getDoc(fs.doc(db, "households", requestedHouseholdId));
+    if (sequence !== profileLoadSequence || signedInUser?.uid !== user.uid) return;
+    const data = snapshot.exists() ? snapshot.data() : null;
+    const members = Array.isArray(data?.memberUids) ? data.memberUids : [];
+    if (!data || !members.includes(user.uid)) {
+      householdId = null;
+      householdMemberCount = 1;
+      householdOwner = false;
+      renderHouseholdSharing();
+      await fs.updateDoc(fs.doc(db, "users", user.uid, "profile", "settings"), {
+        householdId: fs.deleteField(),
+      }).catch(() => {});
+      showProfileStatus("householdStatus", "That household is no longer available. Your personal meal plan is active.", true);
+      watchMealPlan(user);
+      return;
+    }
+    householdId = requestedHouseholdId;
+    householdMemberCount = members.length;
+    householdOwner = data.ownerUid === user.uid;
+    renderHouseholdSharing(data);
+    watchMealPlan(user, requestedHouseholdId);
+  } catch (error) {
+    if (sequence !== profileLoadSequence || signedInUser?.uid !== user.uid) return;
+    householdId = null;
+    householdMemberCount = 1;
+    householdOwner = false;
+    renderHouseholdSharing();
+    showProfileStatus("householdStatus", "Could not load household sharing. Your personal meal plan is active.", true);
+    watchMealPlan(user);
+  }
+}
+async function loadUserProfile(user, sequence) {
+  ["updateAccountDetails", "saveAccountDetails", "saveAppSettings"].forEach((id) => {
+    $(id).disabled = true;
+  });
+  setAccountDetailsEditor(false);
+  renderProfileIdentity(user);
+  setProfilePreferences();
+  let profile = {};
+  try {
+    const snapshot = await fs.getDoc(fs.doc(db, "users", user.uid, "profile", "settings"));
+    if (sequence !== profileLoadSequence || signedInUser?.uid !== user.uid) return;
+    profile = snapshot.exists() ? snapshot.data() : {};
+    renderProfileIdentity({
+      ...user,
+      displayName: user.displayName || profile.displayName || "",
+      photoURL: user.photoURL || profile.photoURL || "",
+    });
+    setProfilePreferences(profile);
+  } catch (error) {
+    if (sequence !== profileLoadSequence || signedInUser?.uid !== user.uid) return;
+    showProfileStatus("accountDetailsStatus", "Could not load your saved profile settings.", true);
+  }
+  if (sequence !== profileLoadSequence || signedInUser?.uid !== user.uid) return;
+  const inviteCode = householdInviteCode(location.hash);
+  if (inviteCode) {
+    $("householdCode").value = inviteCode;
+    showPage("account", document.querySelector('.tabs button[data-tab="account"]'));
+  }
+  await attachHousehold(user, typeof profile.householdId === "string" ? profile.householdId : null, sequence);
+  if (sequence === profileLoadSequence && signedInUser?.uid === user.uid) {
+    ["updateAccountDetails", "saveAccountDetails", "saveAppSettings"].forEach((id) => {
+      $(id).disabled = false;
+    });
+  }
+}
+async function saveProfileFields(fields, statusId, successMessage) {
+  if (!signedInUser) return false;
+  showProfileStatus(statusId, "Saving…");
+  try {
+    await fs.setDoc(fs.doc(db, "users", signedInUser.uid, "profile", "settings"), fields, { merge: true });
+    showProfileStatus(statusId, successMessage);
+    return true;
+  } catch (error) {
+    console.error("Could not save profile settings.", error);
+    showProfileStatus(
+      statusId,
+      error.code === "permission-denied" ? "Permission denied while saving profile settings." : "Could not save your settings. Try again.",
+      true,
+    );
+    return false;
+  }
+}
+async function setHouseholdMembership(nextHouseholdId) {
+  if (!signedInUser) return;
+  await fs.setDoc(
+    fs.doc(db, "users", signedInUser.uid, "profile", "settings"),
+    { householdId: nextHouseholdId },
+    { merge: true },
+  );
+}
+$("createHousehold").onclick = async () => {
+  if (!signedInUser || !userPlanLoaded) {
+    return showProfileStatus("householdStatus", "Your meal plan is still loading. Try again in a moment.", true);
+  }
+  const button = $("createHousehold");
+  button.disabled = true;
+  try {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    const id = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    await fs.setDoc(fs.doc(db, "households", id), {
+      ownerUid: signedInUser.uid,
+      memberUids: [signedInUser.uid],
+      plan: JSON.stringify(plan),
+    });
+    await setHouseholdMembership(id);
+    householdId = id;
+    householdMemberCount = 1;
+    householdOwner = true;
+    renderHouseholdSharing();
+    showProfileStatus("householdStatus", "Household created. Copy the invite link to share your plan.");
+    watchMealPlan(signedInUser, id);
+  } catch (error) {
+    console.error("Could not create household.", error);
+    showProfileStatus("householdStatus", "Could not create a household. Check your connection and try again.", true);
+  } finally {
+    button.disabled = false;
+  }
+};
+$("joinHousehold").onclick = async () => {
+  if (!signedInUser) return;
+  const id = householdInviteCode($("householdCode").value);
+  if (!id) return showProfileStatus("householdStatus", "Enter a valid household invite code or link.", true);
+  if (!userPlanLoaded) return showProfileStatus("householdStatus", "Your meal plan is still loading. Try again in a moment.", true);
+  const button = $("joinHousehold");
+  button.disabled = true;
+  try {
+    const ref = fs.doc(db, "households", id);
+    const snapshot = await fs.getDoc(ref);
+    if (!snapshot.exists()) throw new Error("That household invite was not found.");
+    const data = snapshot.data();
+    if ((data.memberUids?.length || 0) >= 12) throw new Error("That household has reached its 12-member limit.");
+    if (data.memberUids?.includes(signedInUser.uid)) {
+      throw new Error("You’re already a member of that household.");
+    }
+    await fs.updateDoc(ref, { memberUids: fs.arrayUnion(signedInUser.uid) });
+    await setHouseholdMembership(id);
+    householdId = id;
+    householdMemberCount = (data.memberUids?.length || 0) + 1;
+    householdOwner = false;
+    renderHouseholdSharing(data);
+    $("householdCode").value = "";
+    clearHouseholdInviteHash();
+    showProfileStatus("householdStatus", "Joined household. Your meal plan and grocery list are now shared.");
+    watchMealPlan(signedInUser, id);
+  } catch (error) {
+    console.error("Could not join household.", error);
+    showProfileStatus("householdStatus", error.message || "Could not join household. Check the invite and try again.", true);
+  } finally {
+    button.disabled = false;
+  }
+};
+$("copyHouseholdInvite").onclick = async () => {
+  if (!householdId) return;
+  const url = new URL(location.href);
+  url.hash = `join-household=${householdId}`;
+  try {
+    await navigator.clipboard.writeText(url.href);
+    showProfileStatus("householdStatus", "Invite link copied. Anyone with the link can join this household.");
+  } catch (error) {
+    showProfileStatus("householdStatus", "Could not copy the invite link. Copy the invite code above instead.", true);
+  }
+};
+$("leaveHousehold").onclick = async () => {
+  if (!signedInUser || !householdId) return;
+  const leavingId = householdId;
+  const wasOwner = householdOwner;
+  const button = $("leaveHousehold");
+  button.disabled = true;
+  try {
+    const ref = fs.doc(db, "households", leavingId);
+    if (householdOwner) await fs.deleteDoc(ref);
+    else await fs.updateDoc(ref, { memberUids: fs.arrayRemove(signedInUser.uid) });
+    await fs.updateDoc(fs.doc(db, "users", signedInUser.uid, "profile", "settings"), {
+      householdId: fs.deleteField(),
+    });
+    householdId = null;
+    householdMemberCount = 1;
+    householdOwner = false;
+    renderHouseholdSharing();
+    watchMealPlan(signedInUser);
+    showProfileStatus("householdStatus", wasOwner ? "Household ended." : "You left the household. Your personal meal plan is active.");
+  } catch (error) {
+    console.error("Could not leave household.", error);
+    showProfileStatus("householdStatus", "Could not leave this household. Try again.", true);
+  } finally {
+    button.disabled = false;
+  }
+};
+function setAccountDetailsEditor(open, reset = false) {
+  if (!open && reset) {
+    $("profileName").value = $("profileName").dataset.saved || "";
+    $("profilePhotoUrl").value = $("profilePhotoUrl").dataset.saved || "";
+  }
+  $("accountDetailsSummary").hidden = open;
+  $("accountDetailsForm").hidden = !open;
+}
+$("updateAccountDetails").onclick = () => {
+  setAccountDetailsEditor(true);
+  showProfileStatus("accountDetailsStatus", "");
+  $("profileName").focus();
+};
+$("cancelAccountDetails").onclick = () => {
+  setAccountDetailsEditor(false, true);
+  showProfileStatus("accountDetailsStatus", "");
+};
+$("saveAccountDetails").onclick = async () => {
+  if (!signedInUser) return;
+  const displayName = $("profileName").value.trim();
+  const photoURL = $("profilePhotoUrl").value.trim();
+  if (!displayName) return showProfileStatus("accountDetailsStatus", "Enter a display name.", true);
+  const button = $("saveAccountDetails");
+  button.disabled = true;
+  try {
+    await authApi.updateProfile(auth.currentUser, { displayName, photoURL: photoURL || null });
+    renderProfileIdentity(auth.currentUser);
+    const saved = await saveProfileFields(
+      { displayName, photoURL: photoURL || null },
+      "accountDetailsStatus",
+      "Account details saved.",
+    );
+    if (saved) setAccountDetailsEditor(false);
+  } catch (error) {
+    console.error("Could not update account details.", error);
+    showProfileStatus("accountDetailsStatus", error.message || "Could not update account details.", true);
+  } finally {
+    button.disabled = false;
+  }
+};
+$("themePreference").onchange = () => applyAppearance($("themePreference").value, $("reducedMotion").checked);
+$("reducedMotion").onchange = () => applyAppearance($("themePreference").value, $("reducedMotion").checked);
+$("saveAppSettings").onclick = () => {
+  const theme = $("themePreference").value;
+  const reduceMotion = $("reducedMotion").checked;
+  applyAppearance(theme, reduceMotion);
+  void saveProfileFields({ theme, reduceMotion }, "appSettingsStatus", "App settings saved.");
+};
 $("authToggle").onclick = () => setAuthMode(authMode === "login" ? "signup" : "login");
 $("authForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -1703,13 +2097,19 @@ $("signOut").onclick = () => authApi.signOut(auth).catch((e) => authMessage(e.me
 if (REMOTE) {
   $("authForm").hidden = false;
   authApi.onAuthStateChanged(auth, (user) => {
+    const currentProfileLoad = ++profileLoadSequence;
     const justSignedIn = !signedInUser && !!user;
     const justSignedOut = !!signedInUser && !user;
     samplePlanCache.clear();
     signedInUser = user;
     document.documentElement.dataset.auth = user ? "in" : "out";
+    planWatchSequence++;
     if (stopWatchingPlan) stopWatchingPlan();
     stopWatchingPlan = null;
+    householdId = null;
+    householdMemberCount = 1;
+    householdOwner = false;
+    renderHouseholdSharing();
     plan = {};
     recipes = user ? sharedRecipes : mealDbRecipes;
     userPlanLoaded = false;
@@ -1717,6 +2117,7 @@ if (REMOTE) {
     $("count").hidden = !user;
     $("authForm").hidden = !!user;
     $("accountAuth").hidden = !!user;
+    $("profileDashboard").hidden = !user;
     $("signOut").hidden = !user;
     if (justSignedOut) {
       routeLock = true;
@@ -1725,25 +2126,10 @@ if (REMOTE) {
       showPage("recipes", homeTabButton());
     }
     if (user) {
+      void loadUserProfile(user, currentProfileLoad);
       void seedSampleRecipesIfNeeded();
-      const uid = user.uid;
-      stopWatchingPlan = fs.onSnapshot(
-        fs.doc(db, "users", uid, "mealPlans", "current"),
-        (snapshot) => {
-          if (signedInUser?.uid !== uid) return;
-          try {
-            plan = normPlan(snapshot.exists() ? JSON.parse(snapshot.data().json) : {});
-          } catch {
-            plan = {};
-          }
-          userPlanLoaded = true;
-          delete document.documentElement.dataset.planLoading;
-          refresh();
-        },
-        fail,
-      );
       authMessage(
-        `Signed in as ${user.email || "your account"}. You can edit shared recipes and manage your personal meal plan.`,
+        `Signed in as ${user.email || "your account"}. Manage your recipes and meal plan here.`,
       );
       window.scrollTo({ top: 0, behavior: "smooth" });
       if (createAfterSignIn) {
