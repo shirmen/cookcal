@@ -24,6 +24,14 @@
       </header>
       <div class="sub" id="count" hidden></div>
       <section id="recipesView">
+        <label class="recipe-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="10.8" cy="10.8" r="6.8"></circle>
+            <path d="m16 16 4.5 4.5"></path>
+          </svg>
+          <span class="visually-hidden">Search recipes by name or ingredient</span>
+          <input id="recipeSearch" type="search" placeholder="Search recipes or ingredients" autocomplete="off" aria-controls="list" />
+        </label>
         <div class="list" id="list"></div>
         <div class="dots" id="dots"></div>
         <button class="fab" id="recipesFab" type="button" aria-label="Create recipe">＋</button>

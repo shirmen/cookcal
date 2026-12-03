@@ -779,14 +779,37 @@ function card(r) {
   d.setAttribute("aria-label", r.title);
   return d;
 }
+function normalizeSearchText(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase();
+}
 function render() {
   const l = $("list");
   l.innerHTML = "";
-  if (!recipes.length) l.innerHTML = '<div class="empty">No recipes yet.</div>';
-  recipes.forEach((r) => l.appendChild(card(r)));
+  const query = normalizeSearchText($("recipeSearch").value.trim());
+  const matches = recipes.filter((recipe) =>
+    normalizeSearchText([
+      recipe.title,
+      ...(Array.isArray(recipe.ing) ? recipe.ing : []),
+      ...(Array.isArray(recipe.steps) ? recipe.steps : []),
+    ].join(" ")).includes(query),
+  );
+  if (!recipes.length || !matches.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = !recipes.length
+      ? "No recipes yet."
+      : `No recipes match “${$("recipeSearch").value.trim()}”.`;
+    l.appendChild(empty);
+  }
+  matches.forEach((r) => l.appendChild(card(r)));
   $("dots").innerHTML = "";
   $("count").textContent = `${recipes.length} saved recipe${recipes.length === 1 ? "" : "s"}`;
 }
+
+$("recipeSearch").addEventListener("input", render);
 
 const homeTabButton = () => document.querySelector('.tabs button[data-tab="recipes"]');
 
