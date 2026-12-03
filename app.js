@@ -768,45 +768,89 @@ function card(r) {
   const d = document.createElement("article");
   d.className = "card";
   d.dataset.id = r.id;
+  d.tabIndex = 0;
+  d.setAttribute("role", "button");
   d.innerHTML =
-    '<div class="hero"></div><div class="body"><div class="head"><h2></h2><button class="edit editonly" aria-label="Edit recipe">✎</button><button class="del editonly" aria-label="Delete recipe">×</button></div><button class="toggle">View recipe</button><div class="detail"><div><h3>Ingredients</h3><ul></ul><h3>Steps</h3><ol></ol></div></div></div>';
+    '<div class="hero"></div><div class="body"><div class="head"><h2></h2><button class="edit editonly" aria-label="Edit recipe">✎</button><button class="del editonly" aria-label="Delete recipe">×</button></div></div>';
   const hero = d.querySelector(".hero");
   if (r.photo) hero.style.backgroundImage = `url(${r.photo})`;
   else hero.textContent = r.emoji || "🍽️";
   d.querySelector("h2").textContent = r.title;
-  const fill = (sel, a) =>
-    a.forEach((t) => {
-      const li = document.createElement("li");
-      li.textContent = t;
-      d.querySelector(sel).appendChild(li);
-    });
-  fill("ul", r.ing);
-  fill("ol", r.steps);
+  d.setAttribute("aria-label", r.title);
   return d;
 }
-function markDot() {
-  const l = $("list"),
-    i = Math.round(l.scrollLeft / (l.clientWidth + 12));
-  [...$("dots").children].forEach((b, j) => b.classList.toggle("on", j === i));
-}
-$("list").addEventListener("scroll", markDot, { passive: true });
 function render() {
   const l = $("list");
   l.innerHTML = "";
   if (!recipes.length) l.innerHTML = '<div class="empty">No recipes yet.</div>';
   recipes.forEach((r) => l.appendChild(card(r)));
-  const dots = $("dots");
-  dots.innerHTML = "";
-  if (recipes.length > 1)
-    recipes.forEach((r, i) => {
-      const b = document.createElement("button");
-      b.setAttribute("aria-label", "Recipe " + (i + 1) + ": " + r.title);
-      b.onclick = () => l.scrollTo({ left: i * (l.clientWidth + 12), behavior: "smooth" });
-      dots.appendChild(b);
-    });
-  markDot();
+  $("dots").innerHTML = "";
   $("count").textContent = `${recipes.length} saved recipe${recipes.length === 1 ? "" : "s"}`;
 }
+
+const homeTabButton = () => document.querySelector('.tabs button[data-tab="recipes"]');
+
+function renderRecipeDetail(recipe) {
+  if (!recipe) return;
+  $("recipeDetailTitle").textContent = recipe.title;
+  $("recipeDetailHeading").textContent = recipe.title;
+  const hero = $("recipeDetailHero");
+  hero.textContent = "";
+  hero.style.backgroundImage = "";
+  if (recipe.photo) hero.style.backgroundImage = `url(${recipe.photo})`;
+  else hero.textContent = recipe.emoji || "🍽️";
+
+  const fill = (id, items, kind) => {
+    const root = $(id);
+    root.innerHTML = "";
+    (items || []).forEach((text) => {
+      const el = document.createElement(kind);
+      el.textContent = text;
+      root.appendChild(el);
+    });
+  };
+  fill("recipeDetailIngredients", recipe.ing, "li");
+  fill("recipeDetailSteps", recipe.steps, "li");
+}
+
+function openRecipeDetail(id) {
+  const recipe = recipes.find((r) => String(r.id) === String(id));
+  if (!recipe) {
+    location.hash = "";
+    return;
+  }
+  renderRecipeDetail(recipe);
+  showPage("recipe", homeTabButton());
+  $("recipeDetailCard").dataset.id = recipe.id;
+}
+
+function closeRecipeDetail() {
+  showPage("recipes", homeTabButton());
+}
+
+function recipeIdFromHash() {
+  const raw = location.hash.replace(/^#/, "");
+  const m = raw.match(/^recipe=(.+)$/);
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+let routeLock = false;
+function syncRecipeRoute() {
+  if (routeLock) return;
+  const id = recipeIdFromHash();
+  if (id) openRecipeDetail(id);
+  else closeRecipeDetail();
+}
+
+$("recipeBack").onclick = () => {
+  routeLock = true;
+  location.hash = "";
+  setTimeout(() => (routeLock = false), 0);
+  closeRecipeDetail();
+};
+
+window.addEventListener("hashchange", syncRecipeRoute);
+
 let editing = null;
 function setFormOpen(open) {
   showPage(
@@ -887,46 +931,73 @@ function confirmDelete(title) {
     d.showModal();
   });
 }
+
+function startEditRecipe(id) {
+  const r = recipes.find((x) => String(x.id) === String(id));
+  if (!r) return;
+  photoGeneration++;
+  recipePreviewUrl = null;
+  editing = r.id;
+  setFormOpen(true);
+  setEditingView(true);
+  photo = r.photo || null;
+  photoFile = null;
+  updateRecipePreview();
+  $("title").value = r.title;
+  $("ing").value = r.ing.join("\n");
+  $("steps").value = r.steps.join("\n");
+  $("saveBtn").textContent = "Update recipe";
+  $("cancelEdit").hidden = false;
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function deleteRecipe(id) {
+  const rec = recipes.find((r) => String(r.id) === String(id));
+  confirmDelete(rec ? rec.title : "this recipe").then((ok) => {
+    if (!ok) return;
+    if (editing == id) resetForm();
+    recipes = recipes.filter((r) => String(r.id) !== String(id));
+    for (const k in plan) {
+      plan[k] = plan[k].filter((e) => String(e.id) !== String(id));
+      if (!plan[k].length) delete plan[k];
+    }
+    save();
+    savePlan();
+    syncRecipeRoute();
+    render();
+  });
+}
+
 $("list").addEventListener("click", (e) => {
   const c = e.target.closest(".card");
   if (!c) return;
   if (e.target.closest(".edit,.del") === null && !e.target.closest("a,input,select,textarea")) {
-    const o = c.classList.toggle("open");
-    c.querySelector(".toggle").textContent = o ? "Hide recipe" : "View recipe";
-  } else if (e.target.classList.contains("edit")) {
-    const r = recipes.find((x) => x.id == c.dataset.id);
-    photoGeneration++;
-    recipePreviewUrl = null;
-    editing = r.id;
-    setFormOpen(true);
-    setEditingView(true);
-    photo = r.photo || null;
-    photoFile = null;
-    updateRecipePreview();
-    $("title").value = r.title;
-    $("ing").value = r.ing.join("\n");
-    $("steps").value = r.steps.join("\n");
-    $("saveBtn").textContent = "Update recipe";
-    $("cancelEdit").hidden = false;
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  } else if (e.target.classList.contains("del")) {
-    const rec = recipes.find((r) => r.id == c.dataset.id);
-    confirmDelete(rec ? rec.title : "this recipe").then((ok) => {
-      if (!ok) return;
-      if (editing == c.dataset.id) resetForm();
-      recipes = recipes.filter((r) => r.id != c.dataset.id);
-      for (const k in plan) {
-        plan[k] = plan[k].filter((e) => e.id != c.dataset.id);
-        if (!plan[k].length) delete plan[k];
-      }
-      save();
-      savePlan();
-      c.classList.add("out");
-      setTimeout(render, 250);
-    });
+    routeLock = true;
+    location.hash = `recipe=${encodeURIComponent(c.dataset.id)}`;
+    setTimeout(() => (routeLock = false), 0);
+    openRecipeDetail(c.dataset.id);
+    return;
   }
+  if (e.target.classList.contains("edit")) return startEditRecipe(c.dataset.id);
+  if (e.target.classList.contains("del")) return deleteRecipe(c.dataset.id);
 });
+$("list").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  if (e.target.closest?.(".edit,.del,a,input,select,textarea")) return;
+  const c = e.target.closest?.(".card");
+  if (!c) return;
+  e.preventDefault();
+  routeLock = true;
+  location.hash = `recipe=${encodeURIComponent(c.dataset.id)}`;
+  setTimeout(() => (routeLock = false), 0);
+  openRecipeDetail(c.dataset.id);
+});
+
+$("recipeDetailEdit").onclick = () => startEditRecipe($("recipeDetailCard").dataset.id);
+$("recipeDetailDelete").onclick = () => deleteRecipe($("recipeDetailCard").dataset.id);
+
 render();
+syncRecipeRoute();
 
 /* Calendar / meal plan */
 const ymd = (d) =>
@@ -1336,6 +1407,7 @@ function showPage(t, button) {
     else b.removeAttribute("aria-current");
   });
   $("recipesView").hidden = t !== "recipes";
+  $("recipeView").hidden = t !== "recipe";
   $("addView").hidden = t !== "add";
   $("shopView").hidden = t !== "shop";
   $("accountView").hidden = t !== "account";
@@ -1348,6 +1420,11 @@ function showPage(t, button) {
 document.querySelector(".tabs").addEventListener("click", (e) => {
   let button = e.target.closest("button[data-tab], button[data-action]");
   if (!button) return;
+  if (button.dataset.tab !== "recipes" && recipeIdFromHash()) {
+    routeLock = true;
+    location.hash = "";
+    setTimeout(() => (routeLock = false), 0);
+  }
   if (button.dataset.action === "add") {
     if (REMOTE && !signedInUser) {
       createAfterSignIn = true;

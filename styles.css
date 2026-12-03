@@ -448,23 +448,9 @@ button.save:active {
 }
 
 #list {
-  display: flex;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  padding-bottom: 4px;
-}
-
-#list::-webkit-scrollbar {
-  display: none;
-}
-
-#list > .card {
-  flex: 0 0 100%;
-  scroll-snap-align: start;
 }
 
 .dots {
@@ -498,7 +484,21 @@ button.save:active {
 }
 
 #list > .empty {
-  flex: 1;
+  grid-column: 1 / -1;
+}
+
+.detail-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.detail-head strong {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
 .card {

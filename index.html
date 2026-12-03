@@ -27,6 +27,26 @@
         <div class="list" id="list"></div>
         <div class="dots" id="dots"></div>
       </section>
+      <section id="recipeView" hidden>
+        <div class="detail-head">
+          <button class="nav" id="recipeBack" type="button" aria-label="Back">‹</button>
+          <strong id="recipeDetailTitle"></strong>
+        </div>
+        <article class="card" id="recipeDetailCard">
+          <div class="hero" id="recipeDetailHero"></div>
+          <div class="body">
+            <div class="head">
+              <h2 id="recipeDetailHeading"></h2>
+              <button class="edit editonly" id="recipeDetailEdit" aria-label="Edit recipe">✎</button>
+              <button class="del editonly" id="recipeDetailDelete" aria-label="Delete recipe">×</button>
+            </div>
+            <h3>Ingredients</h3>
+            <ul id="recipeDetailIngredients"></ul>
+            <h3>Steps</h3>
+            <ol id="recipeDetailSteps"></ol>
+          </div>
+        </article>
+      </section>
       <section id="addView" hidden>
         <h2 class="page-title" id="addTitle">Create a recipe</h2>
         <div class="create-options" id="createOptions">
