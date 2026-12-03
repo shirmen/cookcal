@@ -851,13 +851,23 @@ $("recipeBack").onclick = () => {
 
 window.addEventListener("hashchange", syncRecipeRoute);
 
+$("recipesFab").onclick = () => {
+  if (REMOTE && !signedInUser) {
+    createAfterSignIn = true;
+    const button = document.querySelector('.tabs button[data-tab="account"]');
+    showPage("account", button);
+    return;
+  }
+  resetForm();
+  setFormOpen(true);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
+
 let editing = null;
 function setFormOpen(open) {
   showPage(
     open ? "add" : "recipes",
-    document.querySelector(
-      open ? '.tabs button[data-action="add"]' : '.tabs button[data-tab="recipes"]',
-    ),
+    document.querySelector('.tabs button[data-tab="recipes"]'),
   );
 }
 function setEditingView(isEditing) {
@@ -1410,10 +1420,14 @@ function showPage(t, button) {
   $("recipeView").hidden = t !== "recipe";
   $("addView").hidden = t !== "add";
   $("shopView").hidden = t !== "shop";
+  $("planView").hidden = t !== "plan";
   $("accountView").hidden = t !== "account";
+  if (t === "plan") {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    renderCal();
+  }
   if (t === "account") {
     window.scrollTo({ top: 0, behavior: "smooth" });
-    if (signedInUser) renderCal();
   }
   if (t === "shop") renderShop();
 }
@@ -1424,18 +1438,6 @@ document.querySelector(".tabs").addEventListener("click", (e) => {
     routeLock = true;
     location.hash = "";
     setTimeout(() => (routeLock = false), 0);
-  }
-  if (button.dataset.action === "add") {
-    if (REMOTE && !signedInUser) {
-      createAfterSignIn = true;
-      button = document.querySelector('.tabs button[data-tab="account"]');
-      showPage("account", button);
-      return;
-    }
-    resetForm();
-    setFormOpen(true);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    return;
   }
   showPage(button.dataset.tab, button);
 });
@@ -1501,7 +1503,6 @@ if (REMOTE) {
     $("authForm").hidden = !!user;
     $("accountAuth").hidden = !!user;
     $("signOut").hidden = !user;
-    $("planView").hidden = !user;
     if (user) {
       authMessage(
         `Signed in as ${user.email || "your account"}. You can edit shared recipes and meal plans.`,

@@ -26,6 +26,7 @@
       <section id="recipesView">
         <div class="list" id="list"></div>
         <div class="dots" id="dots"></div>
+        <button class="fab" id="recipesFab" type="button" aria-label="Create recipe">＋</button>
       </section>
       <section id="recipeView" hidden>
         <div class="detail-head">
@@ -118,26 +119,26 @@
         </div>
         <div class="card gro" id="groList"></div>
       </section>
+      <section id="planView" hidden>
+        <h2 class="page-title">Meal Plan</h2>
+        <div class="seg" id="calMode" role="tablist" aria-label="Meal plan view">
+          <button data-mode="day">Day</button><button data-mode="week">Week</button
+          ><button data-mode="month">Month</button>
+        </div>
+        <div class="card cal">
+          <div class="calhead">
+            <button class="nav" id="prev" aria-label="Previous">‹</button
+            ><strong id="month"></strong
+            ><button class="nav" id="next" aria-label="Next">›</button>
+          </div>
+          <div class="wk" id="week"></div>
+        </div>
+        <div class="card plan">
+          <h2 id="selTitle"></h2>
+          <div id="meals" class="list meals-list"></div>
+        </div>
+      </section>
       <section id="accountView" hidden>
-        <section id="planView" hidden>
-          <h2 class="page-title">Meal Plan</h2>
-          <div class="seg" id="calMode" role="tablist" aria-label="Meal plan view">
-            <button data-mode="day">Day</button><button data-mode="week">Week</button
-            ><button data-mode="month">Month</button>
-          </div>
-          <div class="card cal">
-            <div class="calhead">
-              <button class="nav" id="prev" aria-label="Previous">‹</button
-              ><strong id="month"></strong
-              ><button class="nav" id="next" aria-label="Next">›</button>
-            </div>
-            <div class="wk" id="week"></div>
-          </div>
-          <div class="card plan">
-            <h2 id="selTitle"></h2>
-            <div id="meals" class="list meals-list"></div>
-          </div>
-        </section>
         <div class="account-auth" id="accountAuth">
           <h2>Profile</h2>
           <p id="accountStatus" role="status">
@@ -167,15 +168,17 @@
     <nav class="tabs" aria-label="Main navigation">
       <button class="on" data-tab="recipes" aria-current="page">
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" />
+          <path d="M4 3v6a3 3 0 0 0 6 0V3M7 3v18M17 3v18M17 3c-3 4-3 8 0 9" />
         </svg>
-        <span>Home</span>
+        <span>Recipes</span>
       </button>
-      <button class="add-new" data-action="add" aria-label="Create recipe">
+      <button data-tab="plan" aria-label="Meal plan">
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 5v14M5 12h14" />
+          <rect x="3" y="4.5" width="18" height="17" rx="2" />
+          <path d="M8 2.5v4M16 2.5v4M3 9h18" />
+          <path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01" />
         </svg>
-        <span>Create</span>
+        <span>Planner</span>
       </button>
       <button data-tab="shop">
         <svg viewBox="0 0 24 24" aria-hidden="true">
