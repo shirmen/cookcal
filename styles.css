@@ -833,7 +833,7 @@ li {
   display: none !important;
 }
 
-html[data-auth="out"] .editonly {
+html[data-auth="out"] .editonly:not(.sample-edit) {
   display: none !important;
 }
 
@@ -847,6 +847,45 @@ html[data-auth="out"] .editonly {
   font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.02em;
+}
+
+.sample-plan-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -4px 0 14px;
+  padding: 11px 13px;
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--card));
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.sample-plan-note p {
+  margin: 0;
+}
+
+.sample-plan-note button {
+  flex: none;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sample-plan-note button:hover {
+  opacity: 0.9;
+}
+
+html[data-plan-loading="true"] .editonly {
+  display: none !important;
 }
 
 .create-options {

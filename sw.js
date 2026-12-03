@@ -1,4 +1,4 @@
-const CACHE = "cookcal-shell-v4";
+const CACHE = "cookcal-shell-v6";
 const SHELL = [
   "./",
   "index.html",

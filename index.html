@@ -128,7 +128,11 @@
         <div class="card gro" id="groList"></div>
       </section>
       <section id="planView" hidden>
-        <h2 class="page-title">Meal Plan</h2>
+        <h2 class="page-title" id="planTitle">Meal Plan</h2>
+        <div class="sample-plan-note" id="samplePlanNotice" hidden>
+          <p>Try adding or changing meals. This preview resets on refresh; sign in to keep your own plan.</p>
+          <button type="button" id="sampleSignIn">Sign in</button>
+        </div>
         <div class="seg" id="calMode" role="tablist" aria-label="Meal plan view">
           <button data-mode="day">Day</button><button data-mode="week">Week</button
           ><button data-mode="month">Month</button>
@@ -150,7 +154,7 @@
         <div class="account-auth" id="accountAuth">
           <h2>Profile</h2>
           <p id="accountStatus" role="status">
-            Sign in to add or edit shared recipes and meal plans.
+            Sign in to manage your meal plan and add or edit shared recipes.
           </p>
           <form id="authForm">
             <label class="f"

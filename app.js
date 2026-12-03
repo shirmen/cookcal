@@ -1,6 +1,11 @@
-import { searchRecipeByName, validateQueryInput } from "./functions/recipe-search.js";
+import {
+  searchMealsByCategory,
+  searchRecipeByName,
+  validateQueryInput,
+} from "./functions/recipe-search.js?v=3";
 
 const KEY = "recipe-box-v1";
+const SAMPLE_CACHE_KEY = "cookcal-sample-recipes-v1";
 const $ = (id) => document.getElementById(id);
 const PKEY = "recipe-box-plan-v1";
 const CFG = window.COOKCAL_FIREBASE;
@@ -12,7 +17,10 @@ let db,
   authApi,
   firebaseLoadError = null,
   signedInUser = null,
-  createAfterSignIn = false;
+  createAfterSignIn = false,
+  returnToRecipesAfterSignIn = false,
+  stopWatchingPlan = null,
+  userPlanLoaded = !REMOTE;
 if (REMOTE) {
   try {
     const V = "https://www.gstatic.com/firebasejs/10.12.2/";
@@ -38,6 +46,18 @@ const fail = (e) => {
   alert("Could not save: " + (e.code === "permission-denied" ? "permission denied." : e.message));
 };
 let recipes;
+let sharedRecipes = [];
+let mealDbRecipes = [];
+let databaseSampleRecipes = [];
+let mealDbLoading = REMOTE;
+let mealDbError = "";
+let sampleSnapshotLoaded = !REMOTE;
+let sampleSeedPromise = null;
+let resolveInitialSampleSnapshot;
+const initialSampleSnapshot = new Promise((resolve) => {
+  resolveInitialSampleSnapshot = resolve;
+});
+const SAMPLE_SLOT_ORDER = ["breakfast", "breakfast", "snack1", "snack1", "lunch", "lunch", "dinner", "dinner"];
 if (REMOTE) recipes = [];
 else
   try {
@@ -91,6 +111,65 @@ if (!Array.isArray(recipes)) {
 }
 let remoteSnap = new Map();
 const norm = (r) => JSON.parse(JSON.stringify({ ...r, id: String(r.id) }));
+function sameSampleRecipes(a, b) {
+  return a.length === b.length && a.every((recipe, index) => {
+    const other = b[index];
+    return String(recipe.id) === String(other.id) &&
+      recipe.title === other.title && recipe.photo === other.photo &&
+      recipe.sampleSlot === other.sampleSlot && recipe.sampleOrder === other.sampleOrder &&
+      JSON.stringify(recipe.ing) === JSON.stringify(other.ing) &&
+      JSON.stringify(recipe.steps) === JSON.stringify(other.steps);
+  });
+}
+function completeSampleSet(sampleRecipes) {
+  return Array.isArray(sampleRecipes) && sampleRecipes.length === 8 &&
+    new Set(sampleRecipes.map((recipe) => String(recipe.id))).size === 8 &&
+    sampleRecipes.every((recipe, index) =>
+      recipe.sampleOrder === index &&
+      recipe.sampleSlot === SAMPLE_SLOT_ORDER[index] &&
+      recipe.title && Array.isArray(recipe.ing) && recipe.ing.length &&
+      Array.isArray(recipe.steps) && recipe.steps.length,
+    );
+}
+function saveSampleCache(sampleRecipes) {
+  if (!completeSampleSet(sampleRecipes)) return;
+  try {
+    localStorage.setItem(SAMPLE_CACHE_KEY, JSON.stringify(sampleRecipes));
+  } catch (error) {
+    console.warn("Could not cache the sample recipes locally.", error);
+  }
+}
+try {
+  const cachedSamples = JSON.parse(localStorage.getItem(SAMPLE_CACHE_KEY));
+  if (completeSampleSet(cachedSamples)) {
+    mealDbRecipes = cachedSamples;
+    mealDbLoading = false;
+    if (REMOTE && !signedInUser) recipes = mealDbRecipes;
+  }
+} catch {}
+function seedSampleRecipesIfNeeded() {
+  if (
+    !REMOTE || !signedInUser || !sampleSnapshotLoaded ||
+    !completeSampleSet(mealDbRecipes) || completeSampleSet(databaseSampleRecipes) || sampleSeedPromise
+  ) return sampleSeedPromise;
+  const expectedIds = new Set(mealDbRecipes.map((recipe) => String(recipe.id)));
+  const writes = mealDbRecipes.map((recipe, sampleOrder) =>
+    fs.setDoc(
+      fs.doc(db, "recipes", `sample-${recipe.id}`),
+      { ...norm(recipe), isSample: true, sampleOrder },
+      { merge: true },
+    ),
+  );
+  const staleDocs = databaseSampleRecipes
+    .filter((recipe) => !expectedIds.has(String(recipe.id)))
+    .map((recipe) => fs.deleteDoc(fs.doc(db, "recipes", `sample-${recipe.id}`)));
+  sampleSeedPromise = Promise.all([...writes, ...staleDocs]).catch((error) => {
+    console.error("Could not save the MealDB sample recipes.", error);
+  }).finally(() => {
+    sampleSeedPromise = null;
+  });
+  return sampleSeedPromise;
+}
 function pushRecipes() {
   if (!signedInUser) return;
   const cur = new Map(recipes.map((r) => [String(r.id), norm(r)]));
@@ -800,7 +879,11 @@ function render() {
     const empty = document.createElement("div");
     empty.className = "empty";
     empty.textContent = !recipes.length
-      ? "No recipes yet."
+      ? REMOTE && !signedInUser && mealDbLoading
+        ? "Loading sample recipes from TheMealDB…"
+        : REMOTE && !signedInUser && mealDbError
+          ? mealDbError
+          : "No recipes yet."
       : `No recipes match “${$("recipeSearch").value.trim()}”.`;
     l.appendChild(empty);
   }
@@ -877,6 +960,7 @@ window.addEventListener("hashchange", syncRecipeRoute);
 $("recipesFab").onclick = () => {
   if (REMOTE && !signedInUser) {
     createAfterSignIn = true;
+    returnToRecipesAfterSignIn = false;
     const button = document.querySelector('.tabs button[data-tab="account"]');
     showPage("account", button);
     return;
@@ -1048,6 +1132,16 @@ const SLOTS = [
   ["lunch", "Lunch"],
   ["dinner", "Dinner"],
 ];
+// Entries are [meal slot, index in the eight-recipe MealDB sample catalog].
+const SAMPLE_WEEK = [
+  [["breakfast", 0], ["snack1", 2], ["lunch", 4], ["dinner", 6]],
+  [["breakfast", 1], ["snack1", 3], ["lunch", 5], ["dinner", 7]],
+  [],
+  [],
+  [],
+  [],
+  [],
+];
 // Older plans stored bare recipe ids per day; treat those as dinner.
 function normPlan(p) {
   const out = {};
@@ -1086,12 +1180,17 @@ if (!plan || typeof plan !== "object" || Array.isArray(plan)) {
   savePlan();
 } else plan = normPlan(plan);
 function savePlan() {
+  if (isSamplePlan()) return true;
   if (REMOTE) {
     if (!signedInUser) {
-      alert("Sign in from the Account tab to edit the shared meal plan.");
+      alert("Sign in from Profile to edit your meal plan.");
       return false;
     }
-    fs.setDoc(fs.doc(db, "meta", "plan"), { json: JSON.stringify(plan) }).catch(fail);
+    if (!userPlanLoaded) return false;
+    fs.setDoc(
+      fs.doc(db, "users", signedInUser.uid, "mealPlans", "current"),
+      { json: JSON.stringify(plan) },
+    ).catch(fail);
     return true;
   }
   try {
@@ -1110,18 +1209,53 @@ const fromYmd = (k) => {
   const [y, m, d] = k.split("-").map(Number);
   return new Date(y, m - 1, d);
 };
+function isSamplePlan() {
+  return REMOTE && !signedInUser;
+}
+function calendarMode() {
+  return isSamplePlan() ? "week" : calMode;
+}
+const samplePlanCache = new Map();
+function samplePlanForWeek(referenceDate = fromYmd(sel)) {
+  const start = new Date(referenceDate);
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  const weekKey = ymd(start);
+  if (!samplePlanCache.has(weekKey)) {
+    samplePlanCache.set(
+      weekKey,
+      Object.fromEntries(
+        SAMPLE_WEEK.map((meals, index) => {
+          const date = new Date(start);
+          date.setDate(start.getDate() + index);
+          return [
+            ymd(date),
+            meals
+              .map(([slot, recipeIndex]) => ({ slot, recipe: mealDbRecipes[recipeIndex] }))
+              .filter(({ recipe }) => recipe)
+              .map(({ slot, recipe }) => ({ id: recipe.id, slot })),
+          ];
+        }),
+      ),
+    );
+  }
+  return samplePlanCache.get(weekKey);
+}
+function activePlanForEdit() {
+  return isSamplePlan() ? samplePlanForWeek() : plan;
+}
 function shiftSel(dir) {
   const c = fromYmd(sel);
-  if (calMode === "month") {
+  const mode = calendarMode();
+  if (mode === "month") {
     const n = new Date(c.getFullYear(), c.getMonth() + dir, 1);
     n.setDate(Math.min(c.getDate(), new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate()));
     sel = ymd(n);
   } else
     sel = ymd(
-      new Date(c.getFullYear(), c.getMonth(), c.getDate() + dir * (calMode === "week" ? 7 : 1)),
+      new Date(c.getFullYear(), c.getMonth(), c.getDate() + dir * (mode === "week" ? 7 : 1)),
     );
 }
-function buildMealTable(days, label) {
+function buildMealTable(days, label, mealPlan) {
   const table = document.createElement("table");
   table.className = "week-grid";
   table.setAttribute("aria-label", `${label} meal plan by day`);
@@ -1163,7 +1297,7 @@ function buildMealTable(days, label) {
       button.className = "week-cell" + (key === sel ? " sel" : "");
       button.dataset.date = key;
       button.dataset.slot = slot;
-      const planned = (plan[key] || []).find((entry) => entry.slot === slot && entryRecipe(entry));
+      const planned = (mealPlan[key] || []).find((entry) => entry.slot === slot && entryRecipe(entry));
       if (planned) {
         const recipe = entryRecipe(planned);
         button.setAttribute(
@@ -1205,24 +1339,30 @@ function buildMealTable(days, label) {
 }
 function renderCal() {
   const c = fromYmd(sel),
-    wk = $("week");
+    wk = $("week"),
+    sample = isSamplePlan(),
+    mode = calendarMode(),
+    displayPlan = sample ? samplePlanForWeek() : plan;
+  $("planTitle").textContent = sample ? "Sample Weekly Plan" : "Meal Plan";
+  $("samplePlanNotice").hidden = !sample;
+  $("calMode").hidden = sample;
   document
     .querySelectorAll("#calMode button")
-    .forEach((b) => b.classList.toggle("on", b.dataset.mode === calMode));
-  wk.hidden = calMode === "day";
+    .forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
+  wk.hidden = mode === "day";
   wk.innerHTML = "";
-  const unit = { day: "day", week: "week", month: "month" }[calMode];
+  const unit = { day: "day", week: "week", month: "month" }[mode];
   $("prev").setAttribute("aria-label", "Previous " + unit);
   $("next").setAttribute("aria-label", "Next " + unit);
-  if (calMode === "month") {
+  if (mode === "month") {
     $("month").textContent = c.toLocaleDateString(undefined, { month: "long", year: "numeric" });
     const daysInMonth = new Date(c.getFullYear(), c.getMonth() + 1, 0).getDate();
     const days = Array.from({ length: daysInMonth }, (_, i) => {
       const date = new Date(c.getFullYear(), c.getMonth(), i + 1);
       return { date, key: ymd(date) };
     });
-    wk.appendChild(buildMealTable(days, "Monthly"));
-  } else if (calMode === "week") {
+    wk.appendChild(buildMealTable(days, "Monthly", displayPlan));
+  } else if (mode === "week") {
     const mon = new Date(c.getFullYear(), c.getMonth(), c.getDate() - ((c.getDay() + 6) % 7)),
       end = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
     const f = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -1231,7 +1371,7 @@ function renderCal() {
       const date = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i);
       return { date, key: ymd(date) };
     });
-    wk.appendChild(buildMealTable(days, "Weekly"));
+    wk.appendChild(buildMealTable(days, sample ? "Sample weekly" : "Weekly", displayPlan));
   } else {
     $("month").textContent = c.toLocaleDateString(undefined, {
       weekday: "short",
@@ -1240,9 +1380,9 @@ function renderCal() {
       year: "numeric",
     });
   }
-  renderDay();
+  renderDay(displayPlan);
 }
-function renderDay() {
+function renderDay(dayPlan) {
   const [y, m, d] = sel.split("-").map(Number);
   $("selTitle").textContent = new Date(y, m - 1, d).toLocaleDateString(undefined, {
     weekday: "long",
@@ -1251,7 +1391,7 @@ function renderDay() {
   });
   const list = $("meals");
   list.innerHTML = "";
-  const entries = (plan[sel] || []).map((e, i) => ({ ...e, i })).filter((e) => entryRecipe(e));
+  const entries = (dayPlan[sel] || []).map((e, i) => ({ ...e, i })).filter((e) => entryRecipe(e));
   SLOTS.forEach(([key, label]) => {
     const sec = document.createElement("div");
     sec.className = "slot";
@@ -1267,6 +1407,7 @@ function renderDay() {
         m.dataset.idx = e.i;
         m.innerHTML =
           '<div class="th"></div><span></span><button class="del editonly" aria-label="Remove from day">×</button>';
+        if (isSamplePlan()) m.querySelector(".del").classList.add("sample-edit");
         const th = m.querySelector(".th");
         if (r.photo) th.style.backgroundImage = `url(${r.photo})`;
         else th.textContent = r.emoji || "🍽️";
@@ -1276,6 +1417,7 @@ function renderDay() {
     if (recipes.length && !entries.some((e) => e.slot === key)) {
       const sl = document.createElement("select");
       sl.className = "add editonly";
+      if (isSamplePlan()) sl.classList.add("sample-edit");
       sl.dataset.slot = key;
       sl.setAttribute("aria-label", "Add recipe to " + label.toLowerCase());
       sl.innerHTML = '<option value="">＋ Add a recipe…</option>';
@@ -1297,18 +1439,19 @@ function renderDay() {
 }
 // Custom meals hold only a title and are not saved as recipes.
 const entryRecipe = (entry) =>
-  entry.title ? { title: entry.title, ing: [], steps: [] } : byId(entry.id);
+  entry.title ? { title: entry.title, emoji: entry.emoji, ing: [], steps: [] } : byId(entry.id);
 const entryKey = (entry) => (entry.title ? "title:" + entry.title : String(entry.id));
 const mealEntry = (slot, id, title) => (title ? { title, slot } : { id, slot });
 function addMealToPlan(date, slot, id, title) {
   if (!SLOTS.some(([key]) => key === slot) || (!title && !byId(id))) return false;
-  const previous = plan[date];
+  const targetPlan = activePlanForEdit();
+  const previous = targetPlan[date];
   if ((previous || []).some((entry) => entry.slot === slot && entryRecipe(entry))) return false;
-  plan[date] = (previous || []).filter((entry) => entry.slot !== slot);
-  plan[date].push(mealEntry(slot, id, title));
+  targetPlan[date] = (previous || []).filter((entry) => entry.slot !== slot);
+  targetPlan[date].push(mealEntry(slot, id, title));
   if (!savePlan()) {
-    if (previous) plan[date] = previous;
-    else delete plan[date];
+    if (previous) targetPlan[date] = previous;
+    else delete targetPlan[date];
     return false;
   }
   return true;
@@ -1316,25 +1459,29 @@ function addMealToPlan(date, slot, id, title) {
 
 function changeMealInPlan(date, slot, originalKey, id, title) {
   if (!SLOTS.some(([key]) => key === slot) || (!title && !byId(id))) return false;
-  const previous = plan[date];
+  const targetPlan = activePlanForEdit();
+  const previous = targetPlan[date];
   const index = (previous || []).findIndex(
     (entry) => entry.slot === slot && entryKey(entry) === String(originalKey) && entryRecipe(entry),
   );
   if (index < 0) return false;
-  plan[date] = previous.map((entry, i) => (i === index ? mealEntry(slot, id, title) : entry));
+  targetPlan[date] = previous.map((entry, i) => (i === index ? mealEntry(slot, id, title) : entry));
   if (!savePlan()) {
-    plan[date] = previous;
+    targetPlan[date] = previous;
     return false;
   }
   return true;
 }
 
 function openMealPicker(date, slot) {
+  if (isSamplePlan() && mealDbLoading) return;
   const label = SLOTS.find(([key]) => key === slot)?.[1];
   if (!label) return;
   const dialog = $("mealPicker");
   const select = $("mealPickerRecipe");
-  const planned = (plan[date] || []).find((entry) => entry.slot === slot && entryRecipe(entry));
+  const planned = (activePlanForEdit()[date] || []).find(
+    (entry) => entry.slot === slot && entryRecipe(entry),
+  );
   $("mealPickerTitle").textContent = planned ? "Change recipe" : "Add a recipe";
   $("mealPickerAdd").textContent = planned ? "Change" : "Add";
   $("mealPickerContext").textContent =
@@ -1383,8 +1530,8 @@ $("mealPickerForm").addEventListener("submit", (e) => {
   e.preventDefault();
   const dialog = $("mealPicker");
   const { date, slot, originalKey } = dialog.dataset;
-  const title = $("mealPickerNewTitle").value.trim();
   const id = $("mealPickerRecipe").value;
+  const title = id ? "" : $("mealPickerNewTitle").value.trim();
   const saved = originalKey
     ? changeMealInPlan(date, slot, originalKey, id, title)
     : addMealToPlan(date, slot, id, title);
@@ -1427,8 +1574,9 @@ $("meals").addEventListener("change", (e) => {
 $("meals").addEventListener("click", (e) => {
   if (!e.target.classList.contains("del")) return;
   const idx = Number(e.target.closest(".meal").dataset.idx);
-  plan[sel].splice(idx, 1);
-  if (!plan[sel].length) delete plan[sel];
+  const targetPlan = activePlanForEdit();
+  targetPlan[sel].splice(idx, 1);
+  if (!targetPlan[sel].length) delete targetPlan[sel];
   savePlan();
   renderCal();
 });
@@ -1464,6 +1612,8 @@ document.querySelector(".tabs").addEventListener("click", (e) => {
   }
   showPage(button.dataset.tab, button);
 });
+$("sampleSignIn").onclick = () =>
+  showPage("account", document.querySelector('.tabs button[data-tab="account"]'));
 
 /* Account / shared edit access */
 let authMode = "login";
@@ -1483,6 +1633,7 @@ $("authToggle").onclick = () => setAuthMode(authMode === "login" ? "signup" : "l
 $("authForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!REMOTE) return authMessage("Sign-in is available when Firebase is configured.", true);
+  returnToRecipesAfterSignIn = true;
   const email = $("authEmail").value.trim();
   const password = $("authPassword").value;
   $("authSubmit").disabled = true;
@@ -1520,25 +1671,64 @@ $("signOut").onclick = () => authApi.signOut(auth).catch((e) => authMessage(e.me
 if (REMOTE) {
   $("authForm").hidden = false;
   authApi.onAuthStateChanged(auth, (user) => {
+    const justSignedIn = !signedInUser && !!user;
+    const justSignedOut = !!signedInUser && !user;
+    samplePlanCache.clear();
     signedInUser = user;
     document.documentElement.dataset.auth = user ? "in" : "out";
+    if (stopWatchingPlan) stopWatchingPlan();
+    stopWatchingPlan = null;
+    plan = {};
+    recipes = user ? sharedRecipes : mealDbRecipes;
+    userPlanLoaded = false;
+    document.documentElement.dataset.planLoading = "true";
     $("count").hidden = !user;
     $("authForm").hidden = !!user;
     $("accountAuth").hidden = !!user;
     $("signOut").hidden = !user;
+    if (justSignedOut) {
+      routeLock = true;
+      location.hash = "";
+      setTimeout(() => (routeLock = false), 0);
+      showPage("recipes", homeTabButton());
+    }
     if (user) {
-      authMessage(
-        `Signed in as ${user.email || "your account"}. You can edit shared recipes and meal plans.`,
+      void seedSampleRecipesIfNeeded();
+      const uid = user.uid;
+      stopWatchingPlan = fs.onSnapshot(
+        fs.doc(db, "users", uid, "mealPlans", "current"),
+        (snapshot) => {
+          if (signedInUser?.uid !== uid) return;
+          try {
+            plan = normPlan(snapshot.exists() ? JSON.parse(snapshot.data().json) : {});
+          } catch {
+            plan = {};
+          }
+          userPlanLoaded = true;
+          delete document.documentElement.dataset.planLoading;
+          refresh();
+        },
+        fail,
       );
-      renderCal();
+      authMessage(
+        `Signed in as ${user.email || "your account"}. You can edit shared recipes and manage your personal meal plan.`,
+      );
       window.scrollTo({ top: 0, behavior: "smooth" });
       if (createAfterSignIn) {
         createAfterSignIn = false;
+        returnToRecipesAfterSignIn = false;
         resetForm();
         setFormOpen(true);
         window.scrollTo({ top: 0, behavior: "smooth" });
+      } else if (justSignedIn && returnToRecipesAfterSignIn) {
+        returnToRecipesAfterSignIn = false;
+        showPage("recipes", homeTabButton());
       }
-    } else authMessage("Sign in to add or edit shared recipes and meal plans.");
+    } else {
+      delete document.documentElement.dataset.planLoading;
+      authMessage("Sign in to create your own meal plan.");
+    }
+    refresh();
   });
 } else {
   $("authForm").hidden = true;
@@ -1742,11 +1932,12 @@ function renderShop() {
   const f = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
   $("weekTitle").textContent = `${f(week)} – ${f(end)}`;
   const wk = ymd(week),
-    items = new Map();
+    items = new Map(),
+    groceryPlan = isSamplePlan() ? samplePlanForWeek(week) : plan;
   for (let i = 0; i < 7; i++) {
     const d = new Date(week);
     d.setDate(d.getDate() + i);
-    (plan[ymd(d)] || []).forEach((e) => {
+    (groceryPlan[ymd(d)] || []).forEach((e) => {
       const r = entryRecipe(e);
       if (!r) return;
       r.ing.forEach((t) => {
@@ -1769,8 +1960,14 @@ function renderShop() {
   const box = $("groList");
   box.innerHTML = "";
   if (!items.size) {
-    box.innerHTML =
-      '<div class="hint shop-empty-hint">No recipes planned this week. Add some in your Meal Plan.</div>';
+    const empty = document.createElement("div");
+    empty.className = "hint shop-empty-hint";
+    empty.textContent = isSamplePlan() && mealDbLoading
+      ? "Loading sample plan ingredients…"
+      : isSamplePlan() && mealDbError
+        ? mealDbError
+        : "No recipes planned this week. Add some in your Meal Plan.";
+    box.appendChild(empty);
     return;
   }
   [...items]
@@ -1813,25 +2010,126 @@ if (REMOTE) {
   fs.onSnapshot(
     fs.collection(db, "recipes"),
     (snap) => {
-      recipes = snap.docs.map((d) => d.data()).sort((a, b) => Number(b.id) - Number(a.id));
-      remoteSnap = new Map(recipes.map((r) => [String(r.id), JSON.stringify(norm(r))]));
-      refresh();
-    },
-    fail,
-  );
-  fs.onSnapshot(
-    fs.doc(db, "meta", "plan"),
-    (d) => {
-      try {
-        plan = normPlan(d.exists() ? JSON.parse(d.data().json) : {});
-      } catch {
-        plan = {};
+      const all = snap.docs.map((d) => d.data());
+      const nextSharedRecipes = all
+        .filter((recipe) => recipe.isSample !== true)
+        .sort((a, b) => Number(b.id) - Number(a.id));
+      const sharedChanged = sharedRecipes.length !== nextSharedRecipes.length ||
+        sharedRecipes.some((recipe, index) =>
+          JSON.stringify(norm(recipe)) !== JSON.stringify(norm(nextSharedRecipes[index])),
+        );
+      sharedRecipes = nextSharedRecipes;
+      databaseSampleRecipes = all
+        .filter((recipe) => recipe.isSample === true)
+        .sort((a, b) => Number(a.sampleOrder) - Number(b.sampleOrder));
+      remoteSnap = new Map(sharedRecipes.map((r) => [String(r.id), JSON.stringify(norm(r))]));
+      sampleSnapshotLoaded = true;
+      resolveInitialSampleSnapshot();
+      let shouldRefresh = false;
+      if (completeSampleSet(databaseSampleRecipes)) {
+        const stored = databaseSampleRecipes.map((recipe) => norm(recipe));
+        const samplesChanged = !sameSampleRecipes(mealDbRecipes, stored);
+        mealDbRecipes = stored;
+        saveSampleCache(mealDbRecipes);
+        if (samplesChanged) {
+          samplePlanCache.clear();
+        }
+        if (!signedInUser) recipes = mealDbRecipes;
+        shouldRefresh = !mealDbLoading && !signedInUser && samplesChanged;
+      } else {
+        void seedSampleRecipesIfNeeded();
       }
-      refresh();
+      if (signedInUser) {
+        recipes = sharedRecipes;
+        shouldRefresh = sharedChanged;
+      }
+      if (shouldRefresh) refresh();
     },
-    fail,
+    (error) => {
+      sampleSnapshotLoaded = true;
+      resolveInitialSampleSnapshot();
+      fail(error);
+      void seedSampleRecipesIfNeeded();
+    },
   );
 }
+
+async function loadMealDbSample() {
+  if (!REMOTE) return;
+  const previousRecipes = mealDbRecipes;
+  const previousError = mealDbError;
+  mealDbLoading = !completeSampleSet(mealDbRecipes);
+  const categories = [
+    ["Breakfast", "breakfast"],
+    ["Starter", "snack1"],
+    ["Vegetarian", "lunch"],
+    ["Chicken", "dinner"],
+  ];
+  try {
+    if (!sampleSnapshotLoaded) {
+      await Promise.race([
+        initialSampleSnapshot,
+        new Promise((resolve) => setTimeout(resolve, 1500)),
+      ]);
+    }
+    if (completeSampleSet(databaseSampleRecipes)) {
+      mealDbRecipes = databaseSampleRecipes.map((recipe) => norm(recipe));
+      saveSampleCache(mealDbRecipes);
+      mealDbError = "";
+      return;
+    }
+    if (completeSampleSet(mealDbRecipes)) {
+      mealDbError = "";
+      return;
+    }
+    const groups = await Promise.all(
+      categories.map(async ([category, slot]) => ({
+        slot,
+        meals: await searchMealsByCategory(category, { limit: 2 }),
+      })),
+    );
+    let sampleOrder = 0;
+    const sample = groups.flatMap(({ slot, meals }) =>
+      meals.map((meal) => ({
+        id: meal.id,
+        title: meal.name,
+        photo: meal.image,
+        emoji: "🍽️",
+        ing: meal.ingredients,
+        steps: meal.instructions,
+        sampleSlot: slot,
+        sampleOrder: sampleOrder++,
+      })),
+    );
+    if (sample.length !== 8) throw new Error("TheMealDB returned fewer than eight complete sample recipes.");
+    const nextSample = completeSampleSet(databaseSampleRecipes) ? databaseSampleRecipes : sample;
+    const sameIds = mealDbRecipes.length === nextSample.length &&
+      mealDbRecipes.every((recipe, index) => String(recipe.id) === String(nextSample[index].id));
+    mealDbRecipes = nextSample;
+    saveSampleCache(mealDbRecipes);
+    if (!sameIds) samplePlanCache.clear();
+    mealDbError = "";
+  } catch (error) {
+    console.error("Could not load the logged-out recipe sample.", error);
+    if (completeSampleSet(databaseSampleRecipes)) {
+      mealDbRecipes = databaseSampleRecipes.map((recipe) => norm(recipe));
+      saveSampleCache(mealDbRecipes);
+      mealDbError = "";
+    } else {
+      mealDbRecipes = [];
+      mealDbError = "Sample recipes could not be loaded. Please try again later.";
+    }
+  } finally {
+    mealDbLoading = false;
+    if (!signedInUser) recipes = mealDbRecipes;
+    if (
+      (!signedInUser && !sameSampleRecipes(previousRecipes, mealDbRecipes)) ||
+      previousError !== mealDbError
+    ) refresh();
+    void seedSampleRecipesIfNeeded();
+  }
+}
+void loadMealDbSample();
 
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
   navigator.serviceWorker.register("sw.js").catch((error) => console.warn("Offline mode unavailable.", error));
