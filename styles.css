@@ -253,6 +253,7 @@ button.scan {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 103px;
   gap: 6px;
 }
 
@@ -888,74 +889,55 @@ html[data-plan-loading="true"] .editonly {
   display: none !important;
 }
 
-.create-options {
+.create-tabs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--fill);
 }
 
-.create-choice {
+.create-tabs button {
   min-width: 0;
-  min-height: 116px;
-  display: flex;
-  flex-direction: column;
-  align-items: left;
-  justify-content: center;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--card);
-  color: var(--text);
+  min-height: 42px;
+  padding: 7px 5px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
   font: inherit;
-  font-size: 14px;
+  font-size: clamp(10px, 3.2vw, 14px);
   font-weight: 600;
-  text-align: left;
+  line-height: 1.15;
   cursor: pointer;
 }
 
-#form {
+.create-tabs button[aria-selected="true"] {
+  background: var(--card);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
+}
+
+.create-tabs button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.create-panel {
   margin-top: 12px;
 }
-.create-choice--search .imp,
-.create-choice--import .imp {
-  width: 100%;
-  align-self: stretch;
+
+.create-source {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
 }
 
-.create-choice--search {
-  grid-column: 1 / -1;
-  cursor: default;
-}
-
-.create-choice.create-choice--search:hover {
-  background: var(--card);
-  border-color: var(--line);
-}
-
-.create-choice--search .imp input {
+.create-source .imp input {
   flex: 1;
   min-width: 0;
-}
-
-.create-choice--import {
-  grid-column: 1 / -1;
-  cursor: default;
-}
-
-.create-choice--import .imp input {
-  flex: 1;
-  min-width: 0;
-}
-
-.create-choice.create-choice--import:hover {
-  background: var(--card);
-  border-color: var(--line);
-}
-
-.create-choice:hover {
-  background: var(--fill);
-  border-color: var(--muted);
 }
 
 #manualFields,
@@ -1180,7 +1162,6 @@ html[data-plan-loading="true"] .editonly {
 }
 
 .cal {
-  padding: 12px 14px;
   margin-bottom: 16px;
 }
 

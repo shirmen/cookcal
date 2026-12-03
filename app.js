@@ -977,8 +977,39 @@ function setFormOpen(open) {
     document.querySelector('.tabs button[data-tab="recipes"]'),
   );
 }
+function setCreateMode(mode) {
+  const tabs = [...document.querySelectorAll("#createTabs [role=tab]")];
+  if (!tabs.some((tab) => tab.dataset.createMode === mode)) mode = "manual";
+  tabs.forEach((tab) => {
+    const active = tab.dataset.createMode === mode;
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1;
+  });
+  $("importTool").hidden = mode !== "import";
+  $("searchTool").hidden = mode !== "search";
+  $("createPanel").setAttribute("aria-labelledby", `createTab${mode[0].toUpperCase()}${mode.slice(1)}`);
+}
+$("createTabs").addEventListener("click", (event) => {
+  const tab = event.target.closest("[role=tab]");
+  if (tab) setCreateMode(tab.dataset.createMode);
+});
+$("createTabs").addEventListener("keydown", (event) => {
+  const tabs = [...document.querySelectorAll("#createTabs [role=tab]")];
+  const index = tabs.indexOf(event.target.closest("[role=tab]"));
+  if (index < 0) return;
+  let next = index;
+  if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+  else if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+  else if (event.key === "Home") next = 0;
+  else if (event.key === "End") next = tabs.length - 1;
+  else return;
+  event.preventDefault();
+  setCreateMode(tabs[next].dataset.createMode);
+  tabs[next].focus();
+});
 function setEditingView(isEditing) {
-  $("createOptions").hidden = isEditing;
+  $("createTabs").hidden = isEditing;
+  if (isEditing) setCreateMode("manual");
   $("addTitle").textContent = isEditing ? "Edit recipe" : "Create a recipe";
 }
 function updateRecipePreview() {
@@ -1010,6 +1041,7 @@ function resetForm() {
   editing = null;
   $("form").reset();
   setEditingView(false);
+  setCreateMode("manual");
   setFormOpen(false);
   photo = null;
   recipePreviewUrl = null;
