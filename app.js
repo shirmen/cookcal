@@ -1623,8 +1623,6 @@ function openMealPicker(date, slot) {
   dialog.dataset.slot = slot;
   dialog.dataset.originalKey = planned ? entryKey(planned) : "";
   dialog.showModal();
-  if (recipes.length) select.focus();
-  else $("mealPickerNewTitle").focus();
 }
 
 $("week").addEventListener("click", (e) => {
