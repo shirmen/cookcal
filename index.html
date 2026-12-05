@@ -22,7 +22,6 @@
         <h1>CookCal</h1>
         <button class="header-signout" id="signOut" type="button" hidden>Log Out</button>
       </header>
-      <div class="sub" id="count" hidden></div>
       <section id="recipesView">
         <label class="recipe-search">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -51,7 +50,7 @@
             </div>
             <h3>Ingredients</h3>
             <ul id="recipeDetailIngredients"></ul>
-            <h3>Steps</h3>
+            <h3>Instructions</h3>
             <ol id="recipeDetailSteps"></ol>
           </div>
         </article>
@@ -91,20 +90,17 @@
           <form id="form" class="editonly">
             <div id="manualFields">
               <p id="recipeError" role="alert" hidden></p>
-              <label class="f"
-                >Title<input type="text" id="title" placeholder="e.g. Garlic butter pasta" required
+              <label class="f">Recipe Title<input type="text" id="title" placeholder="Enter recipe name" required
               /></label>
-              <label class="f"
-                >Ingredients (one per line)<textarea id="ing" rows="3"></textarea>
+              <label class="f">Ingredients<textarea id="ing" rows="3" placeholder="Enter ingredients, one per line"></textarea>
               </label>
-              <label class="f"
-                >Steps (one per line)<textarea id="steps" rows="3"></textarea>
+              <label class="f">Instructions<textarea id="steps" rows="3" placeholder="Enter instructions, one per line"></textarea>
               </label>
               <label class="f" id="manualPhotoField"
                 >Photo<input type="file" id="manualPhoto" accept="image/*"
               /></label>
               <div class="photo-preview" id="photoPreview">
-                <span id="photoPreviewEmpty">Recipe image will appear here</span>
+                <span id="photoPreviewEmpty">Add a photo</span>
                 <img id="photoPreviewImage" alt="Recipe image" hidden />
               </div>
               <button class="save" type="submit" id="saveBtn">Save</button>
@@ -186,6 +182,7 @@
 
           <section class="profile-section" aria-labelledby="accountDetailsTitle">
             <h3 id="accountDetailsTitle">Account details</h3>
+            <div class="sub" id="count" hidden></div>
             <div id="accountDetailsSummary">
               <div class="profile-facts">
                 <div><span>Display name</span><strong id="profileDisplayName"></strong></div>

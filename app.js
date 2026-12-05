@@ -17,7 +17,8 @@ try {
   }
 } catch {}
 let REMOTE = !!(CFG && CFG.apiKey && !/^YOUR/.test(CFG.apiKey));
-if (REMOTE) document.documentElement.dataset.auth = "out";
+let authResolved = !REMOTE;
+if (REMOTE) document.documentElement.dataset.auth = "checking";
 let db,
   fs,
   auth,
@@ -156,7 +157,6 @@ try {
   if (completeSampleSet(cachedSamples)) {
     mealDbRecipes = cachedSamples;
     mealDbLoading = false;
-    if (REMOTE && !signedInUser) recipes = mealDbRecipes;
   }
 } catch {}
 function seedSampleRecipesIfNeeded() {
@@ -879,6 +879,22 @@ function normalizeSearchText(value) {
 function render() {
   const l = $("list");
   l.innerHTML = "";
+  if (REMOTE && !authResolved) {
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = "Checking sign-in…";
+    l.appendChild(empty);
+    $("dots").innerHTML = "";
+    return;
+  }
+  if (REMOTE && signedInUser && !sampleSnapshotLoaded && !recipes.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = "Loading your recipes…";
+    l.appendChild(empty);
+    $("dots").innerHTML = "";
+    return;
+  }
   const query = normalizeSearchText($("recipeSearch").value.trim());
   const matches = recipes.filter((recipe) =>
     normalizeSearchText([
@@ -1310,7 +1326,7 @@ const fromYmd = (k) => {
   return new Date(y, m - 1, d);
 };
 function isSamplePlan() {
-  return REMOTE && !signedInUser;
+  return REMOTE && authResolved && !signedInUser;
 }
 function calendarMode() {
   return isSamplePlan() ? "week" : calMode;
@@ -2097,6 +2113,7 @@ $("signOut").onclick = () => authApi.signOut(auth).catch((e) => authMessage(e.me
 if (REMOTE) {
   $("authForm").hidden = false;
   authApi.onAuthStateChanged(auth, (user) => {
+    authResolved = true;
     const currentProfileLoad = ++profileLoadSequence;
     const justSignedIn = !signedInUser && !!user;
     const justSignedOut = !!signedInUser && !user;
@@ -2452,8 +2469,8 @@ if (REMOTE) {
         if (samplesChanged) {
           samplePlanCache.clear();
         }
-        if (!signedInUser) recipes = mealDbRecipes;
-        shouldRefresh = !mealDbLoading && !signedInUser && samplesChanged;
+        if (authResolved && !signedInUser) recipes = mealDbRecipes;
+        shouldRefresh = authResolved && !mealDbLoading && !signedInUser && samplesChanged;
       } else {
         void seedSampleRecipesIfNeeded();
       }
@@ -2539,9 +2556,9 @@ async function loadMealDbSample() {
     }
   } finally {
     mealDbLoading = false;
-    if (!signedInUser) recipes = mealDbRecipes;
+    if (authResolved && !signedInUser) recipes = mealDbRecipes;
     if (
-      (!signedInUser && !sameSampleRecipes(previousRecipes, mealDbRecipes)) ||
+      (authResolved && !signedInUser && !sameSampleRecipes(previousRecipes, mealDbRecipes)) ||
       previousError !== mealDbError
     ) refresh();
     void seedSampleRecipesIfNeeded();
